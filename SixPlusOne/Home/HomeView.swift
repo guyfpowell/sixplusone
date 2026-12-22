@@ -5,7 +5,16 @@ import UIKit
 
 extension EnvironmentValues {
     /// Set by the home screen: the game screen calls it when the iPhone Duo is closed mid-game.
-    @Entry var foldGame: (() -> Void)?
+    @Entry var foldGame: FoldGame?
+}
+
+/// The home screen's answer to the Duo closing mid-game. Two are equal when they are for the same game,
+/// so a fresh closure on each update doesn't make every reader of the environment redraw.
+struct FoldGame: Equatable {
+    let game: UUID
+    let run: () -> Void
+
+    static func == (lhs: FoldGame, rhs: FoldGame) -> Bool { lhs.game == rhs.game }
 }
 
 /// A game put by when the Duo was closed, waiting for it to open again.
@@ -61,7 +70,7 @@ struct HomeView: View {
         .background(Theme.ground.ignoresSafeArea())
         .background(GamePresenter(item: $launch) { game in
             game.edition.makeScreen(game.request, library) { launch = nil }
-                .environment(\.foldGame) { fold(game) }
+                .environment(\.foldGame, FoldGame(game: game.id) { fold(game) })
                 .environment(model)
                 .preferredColorScheme(appearance.colorScheme)
         })

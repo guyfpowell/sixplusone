@@ -11,15 +11,17 @@ final class AppModel {
     let purchases: Purchases
     let settings: AppSettings
 
-    @ObservationIgnored private let makeContainer: (Bool) throws -> ModelContainer
+    @ObservationIgnored private let makeContainer: @MainActor (Bool) throws -> ModelContainer
 
     init(
-        settings: AppSettings = AppSettings(),
+        settings: AppSettings? = nil,
         purchases: Purchases? = nil,
-        makeContainer: @escaping (Bool) throws -> ModelContainer = { sync in
+        makeContainer: (@MainActor (Bool) throws -> ModelContainer)? = nil
+    ) {
+        let settings = settings ?? AppSettings()
+        let makeContainer: @MainActor (Bool) throws -> ModelContainer = makeContainer ?? { sync in
             try Store.container(Store.configuration(sync: sync))
         }
-    ) {
         self.settings = settings
         self.purchases = purchases ?? Purchases(store: AppStorePurchases(), settings: settings)
         self.makeContainer = makeContainer

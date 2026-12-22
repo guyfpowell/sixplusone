@@ -41,7 +41,8 @@ final class Purchases {
     @ObservationIgnored private let settings: AppSettings
     @ObservationIgnored private var listening: Task<Void, Never>?
 
-    init(store: any PurchaseStore, settings: AppSettings = AppSettings()) {
+    init(store: any PurchaseStore, settings: AppSettings? = nil) {
+        let settings = settings ?? AppSettings()
         self.store = store
         self.settings = settings
         ownsAll = settings.ownsAll

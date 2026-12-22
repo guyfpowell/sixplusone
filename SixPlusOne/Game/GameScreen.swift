@@ -48,7 +48,7 @@ struct GameScreen<Edition: GameEdition>: View {
             .onChange(of: isClosed) { _, closed in
                 guard closed else { return }
                 session.save()
-                if let fold { fold() } else { leave() }
+                if let fold { fold.run() } else { leave() }
             }
         }
         .fullScreenCover(isPresented: $showsPurchase) {

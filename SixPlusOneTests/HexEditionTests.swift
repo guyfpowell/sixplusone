@@ -372,7 +372,7 @@ struct HexEditionTests {
         #expect(abs(top.from.y - top.to.y) < 0.001)
     }
 
-    @Test func everyCellHasItsOwnName() {
+    @Test @MainActor func everyCellHasItsOwnName() {
         let names = (0 ..< Rules.cellCount).map(HexGeometry.name(of:))
         #expect(Set(names).count == 81)
         #expect(names[0] == "Row 1, column 1")
