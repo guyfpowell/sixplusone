@@ -84,7 +84,8 @@ final class GameHostingController<Content: View>: UIHostingController<Content> {
 
 /// Puts a game up full screen from UIKit, so that its controller decides the lock.
 struct GamePresenter<Item: Identifiable, Content: View>: UIViewControllerRepresentable {
-    @Binding var item: Item?
+    /// A value, not a binding: the view that owns it must read it, or it is not redrawn when the game ends.
+    let item: Item?
     @ViewBuilder let content: (Item) -> Content
 
     final class Coordinator {

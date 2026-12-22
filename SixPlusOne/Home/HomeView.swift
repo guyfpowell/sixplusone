@@ -68,7 +68,7 @@ struct HomeView: View {
                 }
         }
         .background(Theme.ground.ignoresSafeArea())
-        .background(GamePresenter(item: $launch) { game in
+        .background(GamePresenter(item: launch) { game in
             game.edition.makeScreen(game.request, library) { launch = nil }
                 .environment(\.foldGame, FoldGame(game: game.id) { fold(game) })
                 .environment(model)
