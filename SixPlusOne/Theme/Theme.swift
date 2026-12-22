@@ -25,6 +25,10 @@ enum Theme {
 
     static let ink = Color(uiColor: UIColor(hex: 0x171513))
     static let bone = Color(uiColor: UIColor(hex: 0xECE4D3))
+    /// The brass of the Mancala board, the dark-mode edges and the icon: the average of its texture.
+    static let brass = Color(uiColor: UIColor(hex: 0xD3B271))
+    /// A thin edge, so that the brass shows on the light ground too.
+    static let brassEdge = Color(uiColor: UIColor(hex: 0x8A6F35, alpha: 0.7))
 
     static let buttonFill = Color(uiColor: .adaptive(UIColor(hex: 0x171513), UIColor(hex: 0xECE4D3)))
     static let buttonText = Color(uiColor: .adaptive(UIColor(hex: 0xECE4D3), UIColor(hex: 0x1E1A16)))

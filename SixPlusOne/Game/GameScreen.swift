@@ -53,7 +53,10 @@ struct GameScreen<Edition: GameEdition>: View {
         }
         .fullScreenCover(isPresented: $showsPurchase) {
             if let model {
-                PurchasePage(access: access, done: { showsPurchase = false }).environment(model)
+                // Done closes only the purchase page. A purchase that goes through leaves the game too.
+                PurchasePage(access: access, done: { showsPurchase = false },
+                             completed: { showsPurchase = false; exits.bought() })
+                    .environment(model)
             }
         }
         .animation(.easeOut(duration: 0.2), value: overlay)
@@ -109,18 +112,6 @@ struct GameScreen<Edition: GameEdition>: View {
             // Once it has won, say so.
             status = session.isThinking ? "Thinking" : session.end == nil ? nil : status
             detail = [level.title, detail].compactMap { $0 }.joined(separator: " · ")
-        } else if solo && session.isThinking {
-            // Unless there is something to tell you, such as that you had no move.
-            status = status ?? "Waiting"
-        }
-
-        let isDimmed: Bool
-        if computer {
-            isDimmed = true
-        } else if let end = session.end {
-            isDimmed = end.winner != nil && end.winner != seat
-        } else {
-            isDimmed = !solo && session.seatToMove != seat
         }
 
         // In table mode each control sits with its player; otherwise both are at the bottom.
@@ -140,7 +131,7 @@ struct GameScreen<Edition: GameEdition>: View {
             name: session.opponents.name(seat),
             detail: offer == nil ? detail : nil,
             status: status,
-            isDimmed: isDimmed,
+            mark: TurnMark.of(seat, toMove: session.seatToMove, end: session.end),
             offer: offer,
             undo: showsUndo ? { session.undo() } : nil,
             menu: showsMenu ? { open(.menu) } : nil,
@@ -190,6 +181,7 @@ struct GameScreen<Edition: GameEdition>: View {
             let degrees = overlay == .result ? 0 : angle(facing: session.resigningSeat, layout: layout)
             Turned(degrees: degrees) { overlayContent(overlay) }
                 .environment(\.sheetEdgeInset, degrees == 0 ? insets.bottom : degrees == 180 ? insets.top : 0)
+                .environment(\.sheetTopInset, degrees == 0 ? insets.top : degrees == 180 ? insets.bottom : 0)
                 .ignoresSafeArea()
                 .transition(.opacity)
         }
@@ -220,7 +212,7 @@ struct GameScreen<Edition: GameEdition>: View {
                         FreeGamePanel(edition: edition.info, access: access,
                                       price: model?.purchases.priceText ?? "£2.99",
                                       context: .afterGame(title: result.title),
-                                      keep: { session.keepAsOne(); ownershipChanges += 1 },
+                                      keep: exits.keep,
                                       buy: { showsPurchase = true },
                                       done: leave)
                             .frame(minHeight: 400)
@@ -236,6 +228,10 @@ struct GameScreen<Edition: GameEdition>: View {
     }
 
     // MARK: - Free games
+
+    private var exits: FreeGameExits {
+        FreeGameExits(keepAsOne: { session.keepAsOne(); ownershipChanges += 1 }, leave: leave)
+    }
 
     private var access: Access {
         _ = ownershipChanges

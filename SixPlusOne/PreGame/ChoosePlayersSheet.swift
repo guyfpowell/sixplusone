@@ -97,10 +97,18 @@ struct ChoosePlayersSheet: View {
         else { second = player }
     }
 
+    /// Done always closes the sheet. It changes the seats only if both are filled.
     private func finish() {
-        guard let first, let second else { return }
-        done(first, second)
+        if let pair = PlayerPick.pair(first, second) { done(pair.0, pair.1) }
         dismiss()
+    }
+}
+
+enum PlayerPick {
+    /// Both seats, if both are filled.
+    static func pair(_ first: PlayerRef?, _ second: PlayerRef?) -> (PlayerRef, PlayerRef)? {
+        guard let first, let second else { return nil }
+        return (first, second)
     }
 }
 

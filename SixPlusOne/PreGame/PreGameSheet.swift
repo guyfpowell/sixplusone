@@ -43,8 +43,7 @@ struct PreGameSheet: View {
                     if isPanel {
                         HStack {
                             Button("Cancel") { dismiss() }
-                                .font(Typeface.font(17)).foregroundStyle(Theme.secondaryText)
-                                .frame(minHeight: 44)
+                                .buttonStyle(QuietButtonStyle())
                             Spacer()
                             rulesLink
                         }

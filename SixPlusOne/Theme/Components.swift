@@ -41,15 +41,11 @@ struct PageHeader: View {
             }
             HStack {
                 Button(leading, action: done)
-                    .font(Typeface.font(17))
-                    .foregroundStyle(Theme.secondaryText)
-                    .frame(minWidth: 44, minHeight: 44, alignment: .leading)
+                    .buttonStyle(QuietButtonStyle())
                 Spacer()
                 if let trailing {
                     Button(trailing.title, action: trailing.action)
-                        .font(Typeface.font(17, .semibold))
-                        .foregroundStyle(Theme.text)
-                        .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
+                        .buttonStyle(QuietButtonStyle(weight: .semibold, color: Theme.text, alignment: .trailing))
                 }
             }
         }

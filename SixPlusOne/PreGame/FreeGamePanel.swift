@@ -1,5 +1,21 @@
 import SwiftUI
 
+/// The ways out of the sheet shown when a free game is over. Each of them ends the game
+/// and returns to the home screen, where the edition shows as kept or as locked.
+struct FreeGameExits {
+    let keepAsOne: () -> Void
+    let leave: () -> Void
+
+    /// "Keep [game] as your One": the game is yours, free, on the home screen.
+    func keep() {
+        keepAsOne()
+        leave()
+    }
+
+    /// "Get all seven" went through: all seven are unlocked on the home screen.
+    func bought() { leave() }
+}
+
 /// What is said when a free game has been used: at the end of the game (screen 55),
 /// when its spine is tapped later (16), and the plain question before the One is kept (56).
 struct FreeGamePanel: View {
@@ -63,8 +79,8 @@ struct FreeGamePanel: View {
             }
             if let done {
                 Button("Done", action: done)
-                    .font(Typeface.font(18)).foregroundStyle(Theme.secondaryText)
-                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .buttonStyle(QuietButtonStyle(alignment: .center))
+                    .frame(maxWidth: .infinity)
                     .padding(.top, 14)
             }
         }
@@ -99,10 +115,13 @@ struct FreeGameOverSheet: View {
     let buy: () -> Void
 
     var body: some View {
-        FreeGamePanel(edition: edition, access: access, price: price, context: .atHome, keep: keep, buy: buy)
-            .padding(.horizontal, 24).padding(.top, 28).padding(.bottom, 16)
-            .frame(maxWidth: 560)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        FitOrScroll {
+            FreeGamePanel(edition: edition, access: access, price: price, context: .atHome, keep: keep, buy: buy)
+                .padding(.horizontal, 24).padding(.top, 28).padding(.bottom, 16)
+                .frame(maxWidth: 560)
+                .frame(maxWidth: .infinity)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .background(Theme.sheet.ignoresSafeArea())
     }
 }

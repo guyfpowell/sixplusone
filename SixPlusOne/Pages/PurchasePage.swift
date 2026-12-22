@@ -26,7 +26,10 @@ enum PurchaseWords {
 /// Get the other six, screen 57.
 struct PurchasePage: View {
     let access: Access
+    /// The Done button: closes this page and nothing else.
     let done: () -> Void
+    /// What happens when the purchase goes through. By default the page just closes.
+    var completed: (() -> Void)?
 
     @Environment(AppModel.self) private var model
 
@@ -82,7 +85,9 @@ struct PurchasePage: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.ground.ignoresSafeArea())
         // Bought, or restored: nothing left to offer.
-        .onChange(of: purchases.ownsAll) { _, owned in if owned { done() } }
+        .onChange(of: purchases.ownsAll) { _, owned in
+            if owned { (completed ?? done)() }
+        }
         .onDisappear { purchases.dismissMessage() }
     }
 }

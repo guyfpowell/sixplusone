@@ -17,6 +17,20 @@ struct FoldGame: Equatable {
     static func == (lhs: FoldGame, rhs: FoldGame) -> Bool { lhs.game == rhs.game }
 }
 
+/// A request to show something once the screen in the way has closed, because two
+/// sheets or pages cannot be put up or taken down in the same breath.
+struct Handoff: Equatable {
+    private(set) var isAsked = false
+
+    mutating func ask() { isAsked = true }
+
+    /// True once, if it was asked for.
+    mutating func take() -> Bool {
+        defer { isAsked = false }
+        return isAsked
+    }
+}
+
 /// A game put by when the Duo was closed, waiting for it to open again.
 struct KeepPlaying: Equatable {
     let edition: EditionInfo
@@ -46,6 +60,8 @@ struct HomeView: View {
     @State private var pendingLaunch: Launch?
     @State private var closedNotice: EditionInfo?
     @State private var keepPlaying: KeepPlaying?
+    /// The purchase page waits for the sheet or page that asked for it to finish closing.
+    @State private var purchaseHandoff = Handoff()
 
     struct Launch: Identifiable {
         let edition: PlayableEdition
@@ -88,23 +104,27 @@ struct HomeView: View {
             .presentationDragIndicator(.visible)
             .presentationCornerRadius(20)
         }
-        .sheet(item: $freeOver) { info in
+        .sheet(item: $freeOver, onDismiss: openPurchaseIfAsked) { info in
             FreeGameOverSheet(edition: info, access: access, price: model.purchases.priceText,
                               keep: { confirmKeep(info) },
-                              buy: { freeOver = nil; showsPurchase = true })
+                              buy: { purchaseHandoff.ask(); freeOver = nil })
                 .presentationDetents([.height(440)])
                 .presentationBackground(Theme.sheet)
                 .presentationDragIndicator(.visible)
                 .presentationCornerRadius(20)
         }
         .fullScreenCover(isPresented: $showsPlayers) { PlayersPage(done: { showsPlayers = false }) }
-        .fullScreenCover(isPresented: $showsSettings) {
-            SettingsPage(done: { showsSettings = false }, buy: { showsSettings = false; showsPurchase = true })
+        .fullScreenCover(isPresented: $showsSettings, onDismiss: openPurchaseIfAsked) {
+            SettingsPage(done: { showsSettings = false }, buy: { purchaseHandoff.ask(); showsSettings = false })
         }
         .fullScreenCover(isPresented: $showsPurchase) {
             PurchasePage(access: access, done: { showsPurchase = false })
         }
         .task { await model.purchases.start() }
+    }
+
+    private func openPurchaseIfAsked() {
+        if purchaseHandoff.take() { showsPurchase = true }
     }
 
     private var sheetDetents: Set<PresentationDetent> { [.fraction(0.78)] }

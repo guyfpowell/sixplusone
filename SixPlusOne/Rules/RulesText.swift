@@ -84,7 +84,7 @@ struct RulesPage: View {
     var body: some View {
         VStack(spacing: 0) {
             PageHeader(title: "Rules", done: done)
-                .padding(.horizontal, 24)
+                .padding(.horizontal, 24).padding(.top, 20)
             ScrollView {
                 RulesBody(edition: edition)
                     .padding(.horizontal, 24)

@@ -22,6 +22,22 @@ struct MainButtonStyle: ButtonStyle {
     }
 }
 
+/// A quiet word such as Done or Cancel. The whole 44 point square is the button, not only the letters.
+struct QuietButtonStyle: ButtonStyle {
+    var weight: Typeface.Weight = .regular
+    var color = Theme.secondaryText
+    var alignment = Alignment.leading
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(Typeface.font(17, weight))
+            .foregroundStyle(color)
+            .frame(minWidth: 44, minHeight: 44, alignment: alignment)
+            .contentShape(Rectangle())
+            .opacity(configuration.isPressed ? 0.5 : 1)
+    }
+}
+
 /// An underlined word, such as Undo or Menu. Its baseline is the word's.
 struct LinkButtonStyle: ButtonStyle {
     var size: CGFloat = 16

@@ -8,30 +8,65 @@ enum Overlay: Equatable {
 extension EnvironmentValues {
     /// The safe area at whichever screen edge a sheet is rising from.
     @Entry var sheetEdgeInset: CGFloat = 0
+    /// The safe area at the edge opposite the one a sheet is rising from.
+    @Entry var sheetTopInset: CGFloat = 0
+    /// How tall a sheet's content may be, so that content taller than that scrolls.
+    @Entry var sheetRoom: CGFloat = .infinity
+}
+
+/// How much of the screen a sheet's content may take, so that it never rises under the status bar.
+enum SheetRoom {
+    static let handle: CGFloat = 29
+    static let aboveSheet: CGFloat = 8
+    static let belowContent: CGFloat = 16
+
+    /// `available` is the height the sheet is given, `top` and `bottom` the safe areas at its two edges.
+    static func contentHeight(available: CGFloat, top: CGFloat, bottom: CGFloat) -> CGFloat {
+        max(0, available - top - aboveSheet - handle - bottom - belowContent)
+    }
+}
+
+/// Content at its natural size, or scrolling if there is not room for that.
+struct FitOrScroll<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        ViewThatFits(in: .vertical) {
+            content
+            ScrollView { content }.scrollBounceBehavior(.basedOnSize)
+        }
+    }
 }
 
 /// A sheet rising from the bottom edge of whoever it faces.
 struct BottomSheet<Content: View>: View {
     @Environment(\.sheetEdgeInset) private var edgeInset
+    @Environment(\.sheetTopInset) private var topInset
     @ViewBuilder var content: Content
 
     var body: some View {
-        VStack(spacing: 0) {
-            Spacer(minLength: 0)
-            VStack(alignment: .leading, spacing: 0) {
-                Capsule().fill(Theme.lines)
-                    .frame(width: 36, height: 5)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-                content
+        GeometryReader { proxy in
+            let room = SheetRoom.contentHeight(available: proxy.size.height, top: topInset, bottom: edgeInset)
+            VStack(spacing: 0) {
+                Spacer(minLength: 0)
+                VStack(alignment: .leading, spacing: 0) {
+                    Capsule().fill(Theme.lines)
+                        .frame(width: 36, height: 5)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                    // Taller than the screen allows, it scrolls, and starts below the status bar.
+                    FitOrScroll { content.environment(\.sheetRoom, room) }
+                        .frame(maxHeight: room)
+                }
+                .padding(.horizontal, 24)
+                .padding(.bottom, edgeInset + SheetRoom.belowContent)
+                .frame(maxWidth: 480)
+                .background {
+                    UnevenRoundedRectangle(topLeadingRadius: 20, topTrailingRadius: 20)
+                        .fill(Theme.sheet)
+                }
             }
-            .padding(.horizontal, 24)
-            .padding(.bottom, edgeInset + 16)
-            .frame(maxWidth: 480)
-            .background {
-                UnevenRoundedRectangle(topLeadingRadius: 20, topTrailingRadius: 20)
-                    .fill(Theme.sheet)
-            }
+            .frame(maxWidth: .infinity)
         }
     }
 }
@@ -77,12 +112,15 @@ struct RulesSheet: View {
     let edition: EditionInfo
     let done: () -> Void
 
+    @Environment(\.sheetRoom) private var room
+
     var body: some View {
         BottomSheet {
             ScrollView {
                 RulesBody(edition: edition, titleSize: 28).padding(.top, 8)
             }
-            .frame(maxHeight: 470)
+            // Leaves room for Done, whatever the screen.
+            .frame(maxHeight: min(470, max(120, room - 64)))
             Button("Done", action: done)
                 .buttonStyle(LinkButtonStyle())
                 .frame(maxWidth: .infinity)
