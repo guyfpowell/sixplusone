@@ -22,6 +22,8 @@ final class GameSession<Rules: SixPlusOneEngine.Game> {
     let rules: Rules
     let opponents: Opponents
     let isTable: Bool
+    /// A free game is never saved, and is used up when it finishes.
+    private(set) var isFreeTry: Bool
 
     private(set) var blackSeat: Seat
     private(set) var state: Rules.State
@@ -45,6 +47,7 @@ final class GameSession<Rules: SixPlusOneEngine.Game> {
     @ObservationIgnored private let settings: AppSettings
     @ObservationIgnored private let think: Think
     @ObservationIgnored private let seed: () -> UInt64
+    @ObservationIgnored private let feedback: any Feedback
     @ObservationIgnored private var isResumed: Bool
     @ObservationIgnored private var hasBegun = false
 
@@ -55,6 +58,7 @@ final class GameSession<Rules: SixPlusOneEngine.Game> {
         library: Library,
         settings: AppSettings = AppSettings(),
         think: Think? = nil,
+        feedback: (any Feedback)? = nil,
         seed: @escaping () -> UInt64 = { UInt64.random(in: .min ... .max) }
     ) {
         self.edition = edition
@@ -62,6 +66,8 @@ final class GameSession<Rules: SixPlusOneEngine.Game> {
         self.library = library
         self.settings = settings
         self.seed = seed
+        self.feedback = feedback ?? SystemFeedback(settings: settings)
+        isFreeTry = request.isFreeTry && request.resume == nil
         self.think = think ?? Self.computer(rules: rules, opponents: request.opponents)
 
         if let saved = request.resume, let state = try? JSONDecoder().decode(Rules.State.self, from: saved.state) {
@@ -164,7 +170,7 @@ final class GameSession<Rules: SixPlusOneEngine.Game> {
     /// Puts the game by to carry on later.
     func save() {
         stopThinking()
-        guard end == nil, let data = try? JSONEncoder().encode(state) else { return }
+        guard end == nil, !isFreeTry, let data = try? JSONEncoder().encode(state) else { return }
         library.saveGame(edition: edition, opponents: opponents, blackSeat: blackSeat,
                          isTable: isTable, state: data)
     }
@@ -179,6 +185,8 @@ final class GameSession<Rules: SixPlusOneEngine.Game> {
         end = nil
         isPaused = false
         isResumed = false
+        // A rematch is only offered once the edition is owned.
+        isFreeTry = false
         library.discardSavedGame(edition: edition, opponents: opponents)
         advance()
     }
@@ -199,6 +207,7 @@ final class GameSession<Rules: SixPlusOneEngine.Game> {
         state = rules.applying(move, to: state)
         lastMove = move
         finishIfOver()
+        if end == nil { feedback.played() }
         advance()
     }
 
@@ -217,6 +226,8 @@ final class GameSession<Rules: SixPlusOneEngine.Game> {
         library.record(edition: edition, opponents: opponents, blackSeat: blackSeat,
                        winner: result.winner, resigned: result.resigned)
         library.discardSavedGame(edition: edition, opponents: opponents)
+        if isFreeTry { library.markFreeGameUsed(edition) }
+        if result.winner != nil { feedback.won() } else if !result.resigned { feedback.played() }
     }
 
     private func advance() {
@@ -247,6 +258,17 @@ final class GameSession<Rules: SixPlusOneEngine.Game> {
             return ResultSummary(edition: info.title, end: end,
                                  level: level, record: library.soloRecord(level))
         }
+    }
+
+    // MARK: - Free games
+
+    func access(ownsAll: Bool) -> Access {
+        library.access(ownsAll: ownsAll)
+    }
+
+    /// Keeps this edition as the One, once its free game is over.
+    func keepAsOne() {
+        library.keepAsOne(edition)
     }
 
     var matchTitle: String {

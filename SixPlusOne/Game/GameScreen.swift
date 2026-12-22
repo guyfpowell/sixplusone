@@ -1,4 +1,6 @@
+import SixPlusOneEngine
 import SwiftUI
+import UIKit
 
 /// The screen every edition is played on. The edition supplies only its board and words.
 struct GameScreen<Edition: GameEdition>: View {
@@ -6,7 +8,13 @@ struct GameScreen<Edition: GameEdition>: View {
     @Bindable var session: GameSession<Edition.Rules>
     let leave: () -> Void
 
+    @Environment(AppModel.self) private var model: AppModel?
+    @Environment(\.foldGame) private var fold
+
     @State private var overlay: Overlay?
+    @State private var showsPurchase = false
+    /// Bumped when the One is kept, which the store changes without telling SwiftUI.
+    @State private var ownershipChanges = 0
 
     var body: some View {
         GeometryReader { outer in
@@ -14,6 +22,7 @@ struct GameScreen<Edition: GameEdition>: View {
             let insets = outer.safeAreaInsets
             let screen = CGSize(width: outer.size.width + insets.leading + insets.trailing,
                                 height: outer.size.height + insets.top + insets.bottom)
+            let isClosed = Rotation.isClosedDuo(idiom: UIDevice.current.userInterfaceIdiom, screen: screen)
             let layout = GameLayout(screen: screen,
                                     playersSitAtLongSides: edition.playersSitAtLongSides,
                                     isTable: session.isTable)
@@ -35,6 +44,17 @@ struct GameScreen<Edition: GameEdition>: View {
                 }
                 overlayView(layout, insets: insets)
             }
+            // Closing the iPhone Duo mid-game puts the game by and returns to the shelf.
+            .onChange(of: isClosed) { _, closed in
+                guard closed else { return }
+                session.save()
+                if let fold { fold() } else { leave() }
+            }
+        }
+        .fullScreenCover(isPresented: $showsPurchase) {
+            if let model {
+                PurchasePage(access: access, done: { showsPurchase = false }).environment(model)
+            }
         }
         .animation(.easeOut(duration: 0.2), value: overlay)
         .onAppear { session.begin() }
@@ -42,7 +62,7 @@ struct GameScreen<Edition: GameEdition>: View {
         .task(id: session.end) {
             guard session.end != nil else { return }
             // Long enough to see how it ended.
-            try? await Task.sleep(for: .seconds(1.2))
+            try? await Task.sleep(for: edition.resultDelay)
             if !Task.isCancelled { overlay = .result }
         }
     }
@@ -59,11 +79,20 @@ struct GameScreen<Edition: GameEdition>: View {
                 lastMove: session.lastMove,
                 isInteractive: session.isInteractive,
                 isVertical: layout.isVertical,
+                isTable: session.isTable,
                 blackSeat: session.blackSeat,
+                initial: initials(),
                 play: session.play))
                 .frame(width: size.width, height: size.height)
                 .position(x: proxy.size.width / 2, y: proxy.size.height / 2)
         }
+    }
+
+    private func initials() -> (Side) -> String {
+        let black = session.opponents.name(session.seat(of: .black))
+        let white = session.opponents.name(session.seat(of: .white))
+        let marks = Initials.marks(black, white)
+        return { $0 == .black ? marks.black : marks.white }
     }
 
     // MARK: - Players
@@ -73,13 +102,16 @@ struct GameScreen<Edition: GameEdition>: View {
         let computer = solo && seat == .far
         let side = session.side(of: seat)
 
-        var status = edition.status(for: side, in: session.state)
+        var status = edition.status(for: side, in: session.state,
+                                    opponent: session.opponents.name(seat.other))
         var detail = edition.detail(for: side, in: session.state)
         if computer, case .solo(let level) = session.opponents {
-            status = session.isThinking ? "Thinking" : nil
-            detail = level.title
+            // Once it has won, say so.
+            status = session.isThinking ? "Thinking" : session.end == nil ? nil : status
+            detail = [level.title, detail].compactMap { $0 }.joined(separator: " · ")
         } else if solo && session.isThinking {
-            status = "Waiting"
+            // Unless there is something to tell you, such as that you had no move.
+            status = status ?? "Waiting"
         }
 
         let isDimmed: Bool
@@ -97,11 +129,19 @@ struct GameScreen<Edition: GameEdition>: View {
         let showsUndo = session.isTable ? undoSeat == seat : seat == .near && undoSeat != nil
         let showsMenu = playing && (session.isTable ? session.seatToMove == seat : seat == .near)
 
+        // A move in words, such as taking the first stone, is the person's own to make.
+        var offer: PlayerPanel.Offer?
+        if !computer, session.isInteractive, session.seatToMove == seat,
+           let boardOffer = edition.offer(for: side, in: session.state) {
+            offer = PlayerPanel.Offer(title: boardOffer.title) { session.play(boardOffer.move) }
+        }
+
         return PlayerPanel(
             name: session.opponents.name(seat),
-            detail: detail,
+            detail: offer == nil ? detail : nil,
             status: status,
             isDimmed: isDimmed,
+            offer: offer,
             undo: showsUndo ? { session.undo() } : nil,
             menu: showsMenu ? { open(.menu) } : nil,
             layout: layout)
@@ -163,9 +203,10 @@ struct GameScreen<Edition: GameEdition>: View {
                 resume: close,
                 rules: { overlay = .rules },
                 save: { session.save(); leave() },
-                resign: { overlay = .resign })
+                resign: { overlay = .resign },
+                savesGame: !session.isFreeTry)
         case .rules:
-            RulesPlaceholder(title: edition.info.name, done: close)
+            RulesSheet(edition: edition.info, done: close)
         case .resign:
             ResignDialog(
                 winner: session.opponents.name(session.resigningSeat.other),
@@ -174,11 +215,35 @@ struct GameScreen<Edition: GameEdition>: View {
         case .result:
             if let result = session.result(info: edition.info,
                                            drawReason: edition.drawReason(in: session.state)) {
+                if isFreeEnd {
+                    BottomSheet {
+                        FreeGamePanel(edition: edition.info, access: access,
+                                      price: model?.purchases.priceText ?? "£2.99",
+                                      context: .afterGame(title: result.title),
+                                      keep: { session.keepAsOne(); ownershipChanges += 1 },
+                                      buy: { showsPurchase = true },
+                                      done: leave)
+                            .frame(minHeight: 400)
+                    }
+                } else {
                 ResultSheet(
                     result: result,
                     rematch: { overlay = nil; session.rematch() },
                     done: leave)
+                }
             }
         }
+    }
+
+    // MARK: - Free games
+
+    private var access: Access {
+        _ = ownershipChanges
+        return session.access(ownsAll: model?.purchases.ownsAll ?? false)
+    }
+
+    /// A free game has just finished: the Rematch of the usual result is not on offer.
+    private var isFreeEnd: Bool {
+        session.isFreeTry && !access.isOwned(edition.info.number)
     }
 }

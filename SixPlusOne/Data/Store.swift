@@ -3,7 +3,7 @@ import SwiftData
 
 enum Store {
     static let cloudContainer = "iCloud.com.sixplusone.SixPlusOne"
-    static let schema = Schema([Player.self, GameLogEntry.self, SavedGame.self])
+    static let schema = Schema([Player.self, GameLogEntry.self, SavedGame.self, Ownership.self])
 
     /// Sync on or off uses the same file, so switching never loses or moves anything.
     static func configuration(sync: Bool, url: URL? = nil) -> ModelConfiguration {

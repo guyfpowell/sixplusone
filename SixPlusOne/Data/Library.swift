@@ -4,13 +4,14 @@ import SixPlusOneEngine
 import SwiftData
 
 enum PlayerNameError: Error, Equatable, LocalizedError {
-    case empty, tooLong, taken
+    case empty, tooLong, taken, same
 
     var errorDescription: String? {
         switch self {
         case .empty: "Enter a name"
         case .tooLong: "\(Library.nameLimit) letters at most"
         case .taken: "Already a player"
+        case .same: "Two different names"
         }
     }
 }
@@ -250,7 +251,7 @@ struct Library {
 
     // MARK: - Store
 
-    private func fetch<Model: PersistentModel>(_ type: Model.Type) -> [Model] {
+    func fetch<Model: PersistentModel>(_ type: Model.Type) -> [Model] {
         do {
             return try context.fetch(FetchDescriptor<Model>())
         } catch {
@@ -259,7 +260,7 @@ struct Library {
         }
     }
 
-    private func save() {
+    func save() {
         do {
             try context.save()
         } catch {

@@ -42,6 +42,8 @@ struct MenuSheet: View {
     let rules: () -> Void
     let save: () -> Void
     let resign: () -> Void
+    /// A free game is never saved, so leaving it is just leaving.
+    var savesGame = true
 
     var body: some View {
         BottomSheet {
@@ -52,7 +54,7 @@ struct MenuSheet: View {
                 .padding(.bottom, 20)
             row("Resume", action: resume)
             row("Rules", action: rules)
-            row("Save and leave", action: save)
+            row(savesGame ? "Save and leave" : "Leave", action: save)
             row("Resign", color: Theme.alert, action: resign)
         }
     }
@@ -70,23 +72,21 @@ struct MenuSheet: View {
     }
 }
 
-/// The Rules screens arrive in Step 8.
-struct RulesPlaceholder: View {
-    let title: String
+/// The rules, over the game.
+struct RulesSheet: View {
+    let edition: EditionInfo
     let done: () -> Void
 
     var body: some View {
         BottomSheet {
-            Text(title)
-                .typeface(30, .semibold)
-                .foregroundStyle(Theme.text)
-            Text("The rules will be here.")
-                .typeface(16)
-                .foregroundStyle(Theme.secondaryText)
-                .padding(.vertical, 24)
+            ScrollView {
+                RulesBody(edition: edition, titleSize: 28).padding(.top, 8)
+            }
+            .frame(maxHeight: 470)
             Button("Done", action: done)
                 .buttonStyle(LinkButtonStyle())
                 .frame(maxWidth: .infinity)
+                .padding(.top, 8)
         }
     }
 }

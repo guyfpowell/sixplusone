@@ -16,12 +16,15 @@ enum FirstMove: String, CaseIterable {
     case takeTurns, random
 }
 
-/// Settings kept on this device. The Settings screen arrives in Step 8.
+/// Settings kept on this device.
 struct AppSettings {
     enum Key {
         static let appearance = "appearance"
         static let firstMove = "firstMove"
         static let syncWithICloud = "syncWithICloud"
+        static let sounds = "sounds"
+        static let haptics = "haptics"
+        static let ownsAll = "ownsAll"
     }
 
     var defaults: UserDefaults = .standard
@@ -40,5 +43,21 @@ struct AppSettings {
     var syncWithICloud: Bool {
         get { defaults.object(forKey: Key.syncWithICloud) as? Bool ?? true }
         nonmutating set { defaults.set(newValue, forKey: Key.syncWithICloud) }
+    }
+
+    var sounds: Bool {
+        get { defaults.object(forKey: Key.sounds) as? Bool ?? true }
+        nonmutating set { defaults.set(newValue, forKey: Key.sounds) }
+    }
+
+    var haptics: Bool {
+        get { defaults.object(forKey: Key.haptics) as? Bool ?? true }
+        nonmutating set { defaults.set(newValue, forKey: Key.haptics) }
+    }
+
+    /// What the App Store last said, so that a launch without a connection still knows.
+    var ownsAll: Bool {
+        get { defaults.bool(forKey: Key.ownsAll) }
+        nonmutating set { defaults.set(newValue, forKey: Key.ownsAll) }
     }
 }

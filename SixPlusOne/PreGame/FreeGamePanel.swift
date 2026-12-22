@@ -1,0 +1,108 @@
+import SwiftUI
+
+/// What is said when a free game has been used: at the end of the game (screen 55),
+/// when its spine is tapped later (16), and the plain question before the One is kept (56).
+struct FreeGamePanel: View {
+    enum Context: Equatable {
+        case atHome
+        /// "Alex wins".
+        case afterGame(title: String)
+    }
+
+    let edition: EditionInfo
+    let access: Access
+    let price: String
+    let context: Context
+    let keep: () -> Void
+    let buy: () -> Void
+    var done: (() -> Void)?
+
+    @State private var confirming = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if confirming { confirm } else { message }
+        }
+        .foregroundStyle(Theme.text)
+    }
+
+    private var name: String { edition.name }
+
+    private var message: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            switch context {
+            case .atHome:
+                Text(edition.title).typeface(17).foregroundStyle(Theme.secondaryText).padding(.top, 8)
+                Text("You’ve played your free game of \(name).")
+                    .font(Typeface.font(34, .bold)).lineSpacing(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 22)
+                Text(access.canKeepAsOne(edition.number)
+                     ? "Keep it as your One to play it free for good, or get all seven for \(price)."
+                     : "The other six are \(price).")
+                    .font(Typeface.font(21)).lineSpacing(6)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 18)
+            case .afterGame(let title):
+                Text(edition.title).typeface(17).foregroundStyle(Theme.secondaryText).padding(.top, 8)
+                Text(title).typeface(56, .bold).lineLimit(1).minimumScaleFactor(0.5).padding(.top, 14)
+                Text("That was your free game of \(name).")
+                    .typeface(21).padding(.top, 16)
+            }
+            Spacer(minLength: 28)
+            if access.canKeepAsOne(edition.number) {
+                Button("Keep \(name) as your One") { confirming = true }
+                    .buttonStyle(MainButtonStyle())
+                Button("Get all seven, \(price)", action: buy)
+                    .buttonStyle(LinkButtonStyle(size: 18))
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 16)
+            } else {
+                Button("Get the other six, \(price)", action: buy)
+                    .buttonStyle(MainButtonStyle())
+            }
+            if let done {
+                Button("Done", action: done)
+                    .font(Typeface.font(18)).foregroundStyle(Theme.secondaryText)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .padding(.top, 14)
+            }
+        }
+    }
+
+    private var confirm: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Keep \(name) as your One?")
+                .font(Typeface.font(34, .bold)).lineSpacing(2)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 22)
+            Text("It’s the only game you can play free. You can’t change it later. The other six are \(price).")
+                .font(Typeface.font(21)).lineSpacing(6)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 18)
+            Spacer(minLength: 28)
+            Button("Keep \(name)", action: keep).buttonStyle(MainButtonStyle())
+            Button("Not now") { confirming = false }
+                .buttonStyle(LinkButtonStyle(size: 18))
+                .frame(maxWidth: .infinity)
+                .padding(.top, 16)
+        }
+    }
+}
+
+/// The free-game panel as a sheet over the home screen.
+struct FreeGameOverSheet: View {
+    let edition: EditionInfo
+    let access: Access
+    let price: String
+    let keep: () -> Void
+    let buy: () -> Void
+
+    var body: some View {
+        FreeGamePanel(edition: edition, access: access, price: price, context: .atHome, keep: keep, buy: buy)
+            .padding(.horizontal, 24).padding(.top, 28).padding(.bottom, 16)
+            .frame(maxWidth: 560)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .background(Theme.sheet.ignoresSafeArea())
+    }
+}

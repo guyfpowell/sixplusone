@@ -2,10 +2,17 @@ import SwiftUI
 
 /// A player's name, status and controls.
 struct PlayerPanel: View {
+    /// A move made in words, such as "Take this stone".
+    struct Offer {
+        let title: String
+        let action: () -> Void
+    }
+
     let name: String
     let detail: String?
     let status: String?
     let isDimmed: Bool
+    var offer: Offer?
     let undo: (() -> Void)?
     let menu: (() -> Void)?
     let layout: GameLayout
@@ -77,6 +84,9 @@ struct PlayerPanel: View {
     }
 
     @ViewBuilder private var controls: some View {
+        if let offer {
+            Button(offer.title, action: offer.action).buttonStyle(LinkButtonStyle(size: layout.linkSize))
+        }
         if let undo {
             Button("Undo", action: undo).buttonStyle(LinkButtonStyle(size: layout.linkSize))
         }

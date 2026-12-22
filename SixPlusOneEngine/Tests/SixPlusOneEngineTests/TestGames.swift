@@ -108,7 +108,8 @@ struct Endless: Game {
     func applying(_ move: Int, to state: Int) -> Int { state &* 5 &+ move }
     func outcome(of state: Int) -> Outcome { .ongoing }
     func evaluate(_ state: Int, for side: Side) -> Int { value }
-    func settings(for level: Level) -> LevelSettings { LevelSettings(limits: SearchLimits()) }
+    /// No limit of any kind, so that only cancelling stops it.
+    func settings(for level: Level) -> LevelSettings { LevelSettings(limits: SearchLimits(nodes: .max)) }
 }
 
 /// Plain minimax with no pruning: the truth the real searches are checked against.

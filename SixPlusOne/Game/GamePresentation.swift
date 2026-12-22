@@ -12,6 +12,12 @@ enum Rotation {
         idiom == .pad || min(screen.width, screen.height) >= 600
     }
 
+    /// The closed iPhone Duo's outside screen: wider than any single-screen iPhone (the widest
+    /// is 440 points) and narrower than the inside. Games are played on the inside screen only.
+    static func isClosedDuo(idiom: UIUserInterfaceIdiom, screen: CGSize) -> Bool {
+        idiom == .phone && (450..<600).contains(min(screen.width, screen.height))
+    }
+
     static func isAllowed(in scene: UIWindowScene?) -> Bool {
         let scene = scene ?? UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
         return isAllowed(idiom: UIDevice.current.userInterfaceIdiom, screen: scene?.screen.bounds.size ?? .zero)

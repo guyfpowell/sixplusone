@@ -7,7 +7,7 @@ import Testing
 struct StoreTests {
     /// CloudKit refuses a model that breaks these, and only says so on a device.
     @Test func everyModelFollowsTheCloudKitRules() {
-        #expect(Store.schema.entities.count == 3)
+        #expect(Store.schema.entities.count == 4)
         for entity in Store.schema.entities {
             #expect(entity.uniquenessConstraints.isEmpty, "\(entity.name)")
             #expect(entity.relationships.isEmpty, "\(entity.name)")

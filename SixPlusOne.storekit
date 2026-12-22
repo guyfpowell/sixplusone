@@ -1,0 +1,34 @@
+{
+  "identifier" : "6C1F0A52",
+  "nonRenewingSubscriptions" : [
+
+  ],
+  "products" : [
+    {
+      "displayPrice" : "2.99",
+      "familyShareable" : true,
+      "internalID" : "6746210001",
+      "localizations" : [
+        {
+          "description" : "Six more games, yours for good.",
+          "displayName" : "Get the other six",
+          "locale" : "en_GB"
+        }
+      ],
+      "productID" : "com.sixplusone.app.othersix",
+      "referenceName" : "Get the other six",
+      "type" : "NonConsumable"
+    }
+  ],
+  "settings" : {
+    "_locale" : "en_GB",
+    "_storefront" : "GBR"
+  },
+  "subscriptionGroups" : [
+
+  ],
+  "version" : {
+    "major" : 4,
+    "minor" : 0
+  }
+}

@@ -59,3 +59,24 @@ nonisolated final class SavedGame {
         self.savedAt = savedAt
     }
 }
+
+/// A free game used up, or the edition kept as the One. Only ever added, so that
+/// two devices can never disagree: the earliest One stands, and a used game stays used.
+@Model
+nonisolated final class Ownership {
+    static let used = "used"
+    static let one = "one"
+
+    var id: UUID = UUID()
+    /// `used` or `one`.
+    var kind: String = Ownership.used
+    var edition: Int = 0
+    var date: Date = Date.distantPast
+
+    init(id: UUID = UUID(), kind: String, edition: Int, date: Date) {
+        self.id = id
+        self.kind = kind
+        self.edition = edition
+        self.date = date
+    }
+}
