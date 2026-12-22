@@ -1,0 +1,18 @@
+{
+  "images" : [
+    {
+      "filename" : "basalt.jpg",
+      "idiom" : "universal",
+      "resizing" : {
+        "center" : { "height" : 0, "mode" : "tile", "width" : 0 },
+        "cap-insets" : { "bottom" : 0, "left" : 0, "right" : 0, "top" : 0 },
+        "mode" : "9-part"
+      },
+      "scale" : "2x"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}

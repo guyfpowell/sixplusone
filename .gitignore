@@ -3,3 +3,4 @@ build/
 docs/
 Six Plus One screens/
 .DS_Store
+.build/
