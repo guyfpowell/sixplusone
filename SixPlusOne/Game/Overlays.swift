@@ -8,76 +8,33 @@ enum Overlay: Equatable {
 extension EnvironmentValues {
     /// The safe area at whichever screen edge a sheet is rising from.
     @Entry var sheetEdgeInset: CGFloat = 0
-    /// The safe area at the edge opposite the one a sheet is rising from.
-    @Entry var sheetTopInset: CGFloat = 0
 }
 
-/// How much of the screen a sheet's content may take, so that it never rises under the status bar.
-enum SheetRoom {
-    static let handle: CGFloat = 29
-    static let aboveSheet: CGFloat = 8
-    static let belowContent: CGFloat = 16
-
-    /// `available` is the height the sheet is given, `top` and `bottom` the safe areas at its two edges.
-    static func contentHeight(available: CGFloat, top: CGFloat, bottom: CGFloat) -> CGFloat {
-        max(0, available - top - aboveSheet - handle - bottom - belowContent)
-    }
-}
-
-/// One standard scroll view, as tall as its content up to `limit`. Content is built once, here:
-/// shorter than `limit` it is laid out in full and does not scroll, taller it scrolls.
-struct ContentScroll<Content: View>: View {
-    var limit: CGFloat = .infinity
-    @ViewBuilder var content: Content
-    @State private var height: CGFloat = 0
-
-    var body: some View {
-        ScrollView {
-            content.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
-        }
-        .scrollBounceBehavior(.basedOnSize)
-        .frame(height: min(height, max(0, limit)))
-    }
-}
-
-/// A sheet rising from the bottom edge of whoever it faces. It is as tall as its content, and no taller
-/// than the room below the status bar; above that the content scrolls. A footer stays in view below it.
-struct BottomSheet<Content: View, Footer: View>: View {
+/// A sheet rising from the bottom edge of whoever it faces: the handle, then its content one item under
+/// another, as tall as the content.
+struct BottomSheet<Content: View>: View {
     @Environment(\.sheetEdgeInset) private var edgeInset
-    @Environment(\.sheetTopInset) private var topInset
     @ViewBuilder var content: Content
-    @ViewBuilder var footer: Footer
-    @State private var footerHeight: CGFloat = 0
 
     var body: some View {
-        GeometryReader { proxy in
-            let room = SheetRoom.contentHeight(available: proxy.size.height, top: topInset, bottom: edgeInset)
-            VStack(spacing: 0) {
-                Spacer(minLength: 0)
-                VStack(alignment: .leading, spacing: 0) {
-                    Capsule().fill(Theme.lines)
-                        .frame(width: 36, height: 5)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
-                    ContentScroll(limit: room - footerHeight) { content }
-                    footer.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { footerHeight = $0 }
-                }
-                .padding(.horizontal, 24)
-                .padding(.bottom, edgeInset + SheetRoom.belowContent)
-                .frame(maxWidth: 480)
-                .background {
-                    UnevenRoundedRectangle(topLeadingRadius: 20, topTrailingRadius: 20)
-                        .fill(Theme.sheet)
-                }
+        VStack(spacing: 0) {
+            Spacer(minLength: 0)
+            VStack(alignment: .leading, spacing: 0) {
+                Capsule().fill(Theme.lines)
+                    .frame(width: 36, height: 5)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                content
             }
-            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 24)
+            .padding(.bottom, edgeInset + 16)
+            .frame(maxWidth: 480)
+            .background {
+                UnevenRoundedRectangle(topLeadingRadius: 20, topTrailingRadius: 20)
+                    .fill(Theme.sheet)
+            }
         }
-    }
-}
-
-extension BottomSheet where Footer == EmptyView {
-    init(@ViewBuilder content: () -> Content) {
-        self.init(content: content, footer: { EmptyView() })
+        .frame(maxWidth: .infinity)
     }
 }
 
@@ -125,8 +82,10 @@ struct RulesSheet: View {
     var body: some View {
         // The rules scroll; Done stays in view below them.
         BottomSheet {
-            RulesBody(edition: edition, titleSize: 28).padding(.top, 8)
-        } footer: {
+            ScrollView {
+                RulesBody(edition: edition, titleSize: 28).padding(.top, 8)
+            }
+            .frame(maxHeight: 470)
             Button("Done", action: done)
                 .buttonStyle(LinkButtonStyle())
                 .frame(maxWidth: .infinity)

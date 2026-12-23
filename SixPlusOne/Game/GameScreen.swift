@@ -181,7 +181,6 @@ struct GameScreen<Edition: GameEdition>: View {
             let degrees = overlay == .result ? 0 : angle(facing: session.resigningSeat, layout: layout)
             Turned(degrees: degrees) { overlayContent(overlay) }
                 .environment(\.sheetEdgeInset, degrees == 0 ? insets.bottom : degrees == 180 ? insets.top : 0)
-                .environment(\.sheetTopInset, degrees == 0 ? insets.top : degrees == 180 ? insets.bottom : 0)
                 .ignoresSafeArea()
                 .transition(.opacity)
         }

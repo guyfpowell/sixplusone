@@ -128,34 +128,6 @@ struct DoneButtonTests {
     }
 }
 
-/// How much of a screen a sheet may use, so that nothing rises under the status bar.
-struct SheetRoomTests {
-    private let screens: [(String, CGFloat, CGFloat)] = [
-        ("iPhone SE", 667, 20), ("iPhone 17", 874, 62), ("iPhone Pro Max", 956, 62), ("iPad", 1180, 24),
-    ]
-
-    @Test func theSheetAlwaysStartsBelowTheStatusBar() {
-        for (name, height, top) in screens {
-            let room = SheetRoom.contentHeight(available: height, top: top, bottom: 34)
-            let sheetHeight = room + SheetRoom.handle + 34 + SheetRoom.belowContent
-            #expect(height - sheetHeight >= top, "\(name)")
-        }
-    }
-
-    @Test func theEndOfTrialSheetFitsOnTheSmallestPhone() {
-        let room = SheetRoom.contentHeight(available: 667, top: 20, bottom: 0)
-        #expect(room >= 400, "its 400 point panel needs no scrolling on the SE")
-    }
-
-    @Test func aSheetTurnedToTheSideOfASmallPhoneIsGivenWhatTheWidthAllows() {
-        #expect(SheetRoom.contentHeight(available: 375, top: 0, bottom: 0) > 300)
-    }
-
-    @Test func noRoomNeverGoesNegative() {
-        #expect(SheetRoom.contentHeight(available: 10, top: 50, bottom: 50) == 0)
-    }
-}
-
 /// Whose turn it is, shown by the name and a counter.
 struct TurnMarkTests {
     private func end(_ winner: Seat?) -> GameEnd { GameEnd(winner: winner, resigned: false) }
