@@ -3,20 +3,6 @@ import SwiftData
 import SwiftUI
 import UIKit
 
-extension EnvironmentValues {
-    /// Set by the home screen: the game screen calls it when the iPhone Duo is closed mid-game.
-    @Entry var foldGame: FoldGame?
-}
-
-/// The home screen's answer to the Duo closing mid-game. Two are equal when they are for the same game,
-/// so a fresh closure on each update doesn't make every reader of the environment redraw.
-struct FoldGame: Equatable {
-    let game: UUID
-    let run: () -> Void
-
-    static func == (lhs: FoldGame, rhs: FoldGame) -> Bool { lhs.game == rhs.game }
-}
-
 /// A request to show something once the screen in the way has closed, because two
 /// sheets or pages cannot be put up or taken down in the same breath.
 struct Handoff: Equatable {
@@ -29,14 +15,6 @@ struct Handoff: Equatable {
         defer { isAsked = false }
         return isAsked
     }
-}
-
-/// A game put by when the Duo was closed, waiting for it to open again.
-struct KeepPlaying: Equatable {
-    let edition: EditionInfo
-    let opponents: Opponents
-    let names: String
-    let note: String
 }
 
 /// The shelf, the current rivalry's score and your One.
@@ -59,7 +37,6 @@ struct HomeView: View {
     @State private var launch: Launch?
     @State private var pendingLaunch: Launch?
     @State private var closedNotice: EditionInfo?
-    @State private var keepPlaying: KeepPlaying?
     /// The purchase page waits for the sheet or page that asked for it to finish closing.
     @State private var purchaseHandoff = Handoff()
 
@@ -74,19 +51,11 @@ struct HomeView: View {
 
     var body: some View {
         GeometryReader { outer in
-            let insets = outer.safeAreaInsets
-            let screen = CGSize(width: outer.size.width + insets.leading + insets.trailing,
-                                height: outer.size.height + insets.top + insets.bottom)
-            let isClosed = Rotation.isClosedDuo(idiom: UIDevice.current.userInterfaceIdiom, screen: screen)
-            content(size: outer.size, isClosed: isClosed)
-                .onChange(of: isClosed) { _, closed in
-                    if !closed, keepPlaying != nil { resumeKept() }
-                }
+            content(size: outer.size, isClosed: model.isDuoClosed)
         }
         .background(Theme.ground.ignoresSafeArea())
         .background(GamePresenter(item: launch) { game in
             game.edition.makeScreen(game.request, library) { launch = nil }
-                .environment(\.foldGame, FoldGame(game: game.id) { fold(game) })
                 .environment(model)
                 .preferredColorScheme(appearance.colorScheme)
         })
@@ -145,9 +114,7 @@ struct HomeView: View {
 
     @ViewBuilder private func content(size: CGSize, isClosed: Bool) -> some View {
         let margin: CGFloat = size.width >= 600 ? 60 : size.width <= 375 ? 28 : 34
-        if isClosed, let keepPlaying {
-            keepPlayingPage(keepPlaying, margin: margin)
-        } else if isClosed {
+        if isClosed {
             closedShelf(margin: margin)
         } else if size.width > size.height {
             landscape(size: size, margin: margin)
@@ -296,46 +263,6 @@ struct HomeView: View {
         .animation(.easeOut(duration: 0.2), value: closedNotice)
     }
 
-    private func keepPlayingPage(_ kept: KeepPlaying, margin: CGFloat) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            PageHeader(title: nil, done: { keepPlaying = nil })
-                .padding(.top, 20)
-            ZStack {
-                BoardSurface(material: kept.edition.material, outline: RoundedRectangle(cornerRadius: 6))
-                VStack {
-                    HStack(alignment: .top) {
-                        Text(kept.names.uppercased())
-                            .typeface(14).tracking(2.4)
-                            .foregroundStyle(kept.edition.material.labelColor.opacity(0.85))
-                        Spacer()
-                        Text("\(kept.edition.number)")
-                            .font(Typeface.font(110, .bold))
-                            .foregroundStyle(kept.edition.material.labelColor)
-                            .padding(.top, -10)
-                    }
-                    Spacer(minLength: 0)
-                    HStack {
-                        Text(kept.edition.name).typeface(34, .bold)
-                            .lineLimit(1).minimumScaleFactor(0.5)
-                            .foregroundStyle(kept.edition.material.labelColor)
-                        Spacer()
-                    }
-                }
-                .padding(.horizontal, 22).padding(.vertical, 18)
-            }
-            .frame(height: 175)
-            .padding(.top, 30)
-            Text("Open to keep playing.")
-                .typeface(34, .bold).foregroundStyle(Theme.text)
-                .padding(.top, 40)
-            Text(kept.note)
-                .typeface(18).foregroundStyle(Theme.secondaryText)
-                .padding(.top, 10)
-            Spacer()
-        }
-        .padding(.horizontal, margin)
-    }
-
     // MARK: - Actions
 
     /// A spine or a plate was tapped.
@@ -350,31 +277,6 @@ struct HomeView: View {
     private func confirmKeep(_ info: EditionInfo) {
         library.keepAsOne(info.number)
         freeOver = nil
-    }
-
-    /// The Duo was closed during a game, which has been saved if it can be.
-    private func fold(_ game: Launch) {
-        launch = nil
-        let number = game.edition.info.number
-        guard let saved = library.savedGame(edition: number, opponents: game.request.opponents) else { return }
-        let names = saved.opponents.isSolo
-            ? "You v Computer"
-            : "\(saved.opponents.name(.near)) v \(saved.opponents.name(.far))"
-        let mover = game.edition.seatToMove(saved).map { saved.opponents.name($0) }
-        let when = RelativeDate.saved(saved.savedAt, now: Date())
-        let who = mover.map { $0 == "You" ? " Your move." : " \($0) to move." } ?? ""
-        keepPlaying = KeepPlaying(edition: game.edition.info, opponents: saved.opponents, names: names,
-                                  note: "Saved \(when).\(who)")
-    }
-
-    /// The Duo was opened again: carry straight on.
-    private func resumeKept() {
-        guard let kept = keepPlaying, let edition = Catalogue.playable(kept.edition.number) else { return }
-        keepPlaying = nil
-        guard let saved = library.savedGame(edition: kept.edition.number, opponents: kept.opponents) else { return }
-        var request = LaunchRequest(opponents: saved.opponents, isTable: saved.isTable)
-        request.resume = saved
-        launch = Launch(edition: edition, request: request)
     }
 }
 

@@ -117,18 +117,13 @@ struct AssetTests {
 
 struct RotationTests {
     @Test(arguments: [
-        (375.0, 667.0, false), // iPhone SE
-        (440.0, 956.0, false), // the largest iPhone
-        (466.0, 678.0, false), // iPhone Duo, closed
-        (951.0, 669.0, true), // iPhone Duo, open
-        (669.0, 951.0, true),
+        (UIUserInterfaceIdiom.phone, UIUserInterfaceSizeClass.compact, false), // every other iPhone, and the closed Duo
+        (.phone, .regular, true), // the open Duo's inside screen
+        (.pad, .compact, true),
+        (.pad, .regular, true),
     ])
-    func onlyTheOpenDuoTurnsAmongPhones(width: Double, height: Double, turns: Bool) {
-        #expect(Rotation.isAllowed(idiom: .phone, screen: CGSize(width: width, height: height)) == turns)
-    }
-
-    @Test func iPadAlwaysTurns() {
-        #expect(Rotation.isAllowed(idiom: .pad, screen: CGSize(width: 375, height: 667)))
+    func onlyTheOpenDuoTurnsAmongPhones(idiom: UIUserInterfaceIdiom, sizeClass: UIUserInterfaceSizeClass, turns: Bool) {
+        #expect(Rotation.isAllowed(idiom: idiom, horizontalSizeClass: sizeClass) == turns)
     }
 
     /// Asks the running app, so this checks that the scene delegate is wired up.

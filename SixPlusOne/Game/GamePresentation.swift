@@ -7,20 +7,16 @@ import UIKit
 /// delegate replaces that for the open Duo. (SwiftUI's own app delegate does not
 /// pass the older per-window call on, so that route cannot be used.)
 enum Rotation {
-    /// The inside screen is 669 points across. No other iPhone screen reaches 600.
-    static func isAllowed(idiom: UIUserInterfaceIdiom, screen: CGSize) -> Bool {
-        idiom == .pad || min(screen.width, screen.height) >= 600
-    }
-
-    /// The closed iPhone Duo's outside screen: wider than any single-screen iPhone (the widest
-    /// is 440 points) and narrower than the inside. Games are played on the inside screen only.
-    static func isClosedDuo(idiom: UIUserInterfaceIdiom, screen: CGSize) -> Bool {
-        idiom == .phone && (450..<600).contains(min(screen.width, screen.height))
+    /// Apple gives the Duo's outside screen a compact width and its inside screen a regular one,
+    /// so a regular width on an iPhone is the open Duo.
+    static func isAllowed(idiom: UIUserInterfaceIdiom, horizontalSizeClass: UIUserInterfaceSizeClass) -> Bool {
+        idiom == .pad || horizontalSizeClass == .regular
     }
 
     static func isAllowed(in scene: UIWindowScene?) -> Bool {
         let scene = scene ?? UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
-        return isAllowed(idiom: UIDevice.current.userInterfaceIdiom, screen: scene?.screen.bounds.size ?? .zero)
+        guard let traits = scene?.traitCollection else { return false }
+        return isAllowed(idiom: traits.userInterfaceIdiom, horizontalSizeClass: traits.horizontalSizeClass)
     }
 
     static func orientations(in scene: UIWindowScene?) -> UIInterfaceOrientationMask {

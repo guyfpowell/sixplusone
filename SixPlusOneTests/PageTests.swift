@@ -90,17 +90,8 @@ struct RulesTextTests {
 }
 
 struct DuoTests {
-    @Test func theClosedDuosOutsideScreenIsRecognised() {
-        #expect(Rotation.isClosedDuo(idiom: .phone, screen: CGSize(width: 466, height: 678)))
-        #expect(Rotation.isClosedDuo(idiom: .phone, screen: CGSize(width: 678, height: 466)))
-    }
-
-    @Test func nothingElseIs() {
-        #expect(!Rotation.isClosedDuo(idiom: .phone, screen: CGSize(width: 375, height: 667)))
-        #expect(!Rotation.isClosedDuo(idiom: .phone, screen: CGSize(width: 440, height: 956)))
-        #expect(!Rotation.isClosedDuo(idiom: .phone, screen: CGSize(width: 951, height: 669)), "the inside screen")
-        #expect(!Rotation.isClosedDuo(idiom: .pad, screen: CGSize(width: 500, height: 700)))
-        #expect(!Rotation.isClosedDuo(idiom: .phone, screen: .zero))
+    @Test @MainActor func theDuoIsNotClosedUntilTheHingeSaysSo() throws {
+        #expect(!AppModel(makeContainer: { _ in try Store.inMemory() }).isDuoClosed)
     }
 }
 

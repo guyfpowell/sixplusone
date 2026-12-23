@@ -9,7 +9,6 @@ struct GameScreen<Edition: GameEdition>: View {
     let leave: () -> Void
 
     @Environment(AppModel.self) private var model: AppModel?
-    @Environment(\.foldGame) private var fold
 
     @State private var overlay: Overlay?
     @State private var showsPurchase = false
@@ -22,7 +21,6 @@ struct GameScreen<Edition: GameEdition>: View {
             let insets = outer.safeAreaInsets
             let screen = CGSize(width: outer.size.width + insets.leading + insets.trailing,
                                 height: outer.size.height + insets.top + insets.bottom)
-            let isClosed = Rotation.isClosedDuo(idiom: UIDevice.current.userInterfaceIdiom, screen: screen)
             let layout = GameLayout(screen: screen,
                                     playersSitAtLongSides: edition.playersSitAtLongSides,
                                     isTable: session.isTable)
@@ -44,11 +42,13 @@ struct GameScreen<Edition: GameEdition>: View {
                 }
                 overlayView(layout, insets: insets)
             }
-            // Closing the iPhone Duo mid-game puts the game by and returns to the shelf.
-            .onChange(of: isClosed) { _, closed in
-                guard closed else { return }
-                session.save()
-                if let fold { fold.run() } else { leave() }
+        }
+        .accessibilityHidden(isDuoClosed)
+        .overlay {
+            // The game is not touched: this lies over it until the Duo is opened.
+            if isDuoClosed {
+                OpenToKeepPlaying(edition: edition.info, names: matchNames, note: moveNote,
+                                  done: { session.save(); leave() })
             }
         }
         .fullScreenCover(isPresented: $showsPurchase) {
@@ -68,6 +68,22 @@ struct GameScreen<Edition: GameEdition>: View {
             try? await Task.sleep(for: edition.resultDelay)
             if !Task.isCancelled { overlay = .result }
         }
+    }
+
+    // MARK: - The iPhone Duo, closed
+
+    private var isDuoClosed: Bool { model?.isDuoClosed ?? false }
+
+    private var matchNames: String {
+        session.opponents.isSolo
+            ? "You v Computer"
+            : "\(session.opponents.name(.near)) v \(session.opponents.name(.far))"
+    }
+
+    private var moveNote: String {
+        guard session.end == nil else { return "" }
+        let mover = session.opponents.name(session.seatToMove)
+        return mover == "You" ? "Your move." : "\(mover) to move."
     }
 
     // MARK: - Board

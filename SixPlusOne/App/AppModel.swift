@@ -10,6 +10,8 @@ final class AppModel {
     private(set) var generation = 0
     let purchases: Purchases
     let settings: AppSettings
+    /// True while the iPhone Duo is closed, from the hinge status the system reports.
+    var isDuoClosed = false
 
     @ObservationIgnored private let makeContainer: @MainActor (Bool) throws -> ModelContainer
 

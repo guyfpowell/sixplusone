@@ -15,6 +15,7 @@ struct SixPlusOneApp: App {
                 .modelContainer(model.container)
                 .preferredColorScheme(appearance.colorScheme)
                 .background(WindowSetup())
+                .modifier(ReportsHinge(model: model))
         }
     }
 }
