@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import OSLog
 import StoreKit
 
 /// What the App Store says about the one purchase, "Get the other six".
@@ -40,18 +41,24 @@ final class Purchases {
     @ObservationIgnored private let store: any PurchaseStore
     @ObservationIgnored private let settings: AppSettings
     @ObservationIgnored private var listening: Task<Void, Never>?
+    @ObservationIgnored private var retrying: Task<Void, Never>?
+    @ObservationIgnored private let retryDelay: Duration
+    private static let log = Logger(subsystem: "com.sixplusone.SixPlusOne", category: "purchases")
 
-    init(store: any PurchaseStore, settings: AppSettings? = nil) {
+    init(store: any PurchaseStore, settings: AppSettings? = nil, retryDelay: Duration = .seconds(3)) {
         let settings = settings ?? AppSettings()
+        self.retryDelay = retryDelay
         self.store = store
         self.settings = settings
         ownsAll = settings.ownsAll
     }
 
-    /// The price to show on a button, with a fallback until the store has answered.
-    var priceText: String { price ?? "£2.99" }
+    /// The price to show, exactly as the App Store gave it. Nil until the store has answered:
+    /// the app never shows a price of its own.
+    var priceText: String? { price }
 
     /// Reads what is owned and starts listening for changes. Safe to call twice.
+    /// If the price could not be loaded, keeps trying in the background until it can.
     func start() async {
         if listening == nil {
             let changes = store.changes()
@@ -64,10 +71,27 @@ final class Purchases {
         let (isOwned, shown) = await (owned, price)
         set(isOwned)
         self.price = shown ?? self.price
+        if self.price == nil { retryPrice() }
+    }
+
+    /// Asks the App Store for the price again, now and then, until it answers.
+    func retryPrice() {
+        guard price == nil, retrying == nil else { return }
+        let delay = retryDelay
+        retrying = Task { [weak self] in
+            var wait = delay
+            while !Task.isCancelled {
+                try? await Task.sleep(for: wait)
+                guard let self, self.price == nil else { break }
+                if let shown = await self.store.price() { self.price = shown; break }
+                wait = min(wait * 2, .seconds(30))
+            }
+            self?.retrying = nil
+        }
     }
 
     func buy() async {
-        guard phase != .purchasing else { return }
+        guard phase != .purchasing, price != nil else { return }
         phase = .purchasing
         do {
             switch try await store.purchase() {
@@ -78,6 +102,7 @@ final class Purchases {
             case .cancelled: phase = .idle
             }
         } catch {
+            Self.log.error("Purchase failed: \(String(describing: error), privacy: .public)")
             phase = .failed
         }
     }
@@ -90,6 +115,7 @@ final class Purchases {
             set(owned)
             phase = owned ? .idle : .nothingToRestore
         } catch {
+            Self.log.error("Restore failed: \(String(describing: error), privacy: .public)")
             phase = .failed
         }
     }
@@ -109,24 +135,60 @@ final class Purchases {
     }
 
     private func set(_ owned: Bool) {
+        // An approval that comes through later (Ask to Buy) ends the waiting message.
+        if owned && phase == .pending { phase = .idle }
         ownsAll = owned
         settings.ownsAll = owned
     }
 }
 
+/// Words that carry the price, which comes only from the App Store.
+enum PriceWords {
+    /// "Get all seven, £2.99", or "Get all seven" while there is no price.
+    static func label(_ words: String, price: String?) -> String {
+        price.map { "\(words), \($0)" } ?? words
+    }
+
+    /// "The other six are £2.99.", or a sentence that needs no price.
+    static func otherSixSentence(price: String?) -> String {
+        price.map { "The other six are \($0)." } ?? "You can get the other six whenever you like."
+    }
+
+    /// "…, or get all seven for £2.99.", or "…, or get all seven."
+    static func orAllSeven(price: String?) -> String {
+        "or get all seven" + (price.map { " for \($0)." } ?? ".")
+    }
+}
+
 /// The real thing, on StoreKit 2.
 struct AppStorePurchases: PurchaseStore {
+    private static let log = Logger(subsystem: "com.sixplusone.SixPlusOne", category: "purchases")
+
+    /// Nothing came back for the product ID: it is not on sale for this account or build.
+    struct ProductNotFound: Error {}
+    /// The App Store's signature on the purchase did not check out.
+    struct Unverified: Error {}
+
     func price() async -> String? {
-        try? await Product.products(for: [Purchases.productID]).first?.displayPrice
+        do {
+            let products = try await Product.products(for: [Purchases.productID])
+            if products.isEmpty {
+                Self.log.error("The App Store returned no product for \(Purchases.productID, privacy: .public)")
+            }
+            return products.first?.displayPrice
+        } catch {
+            Self.log.error("Loading the price failed: \(String(describing: error), privacy: .public)")
+            return nil
+        }
     }
 
     func purchase() async throws -> PurchaseOutcome {
         guard let product = try await Product.products(for: [Purchases.productID]).first else {
-            throw StoreKitError.unknown
+            throw ProductNotFound()
         }
         switch try await product.purchase() {
         case .success(let verification):
-            guard case .verified(let transaction) = verification else { throw StoreKitError.unknown }
+            guard case .verified(let transaction) = verification else { throw Unverified() }
             await transaction.finish()
             return .purchased
         case .pending: return .pending

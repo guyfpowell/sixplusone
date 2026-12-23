@@ -47,12 +47,14 @@ struct PurchasesTests {
         settings = AppSettings(defaults: UserDefaults(suiteName: suite)!)
     }
 
-    private func make() -> Purchases { Purchases(store: fake, settings: settings) }
+    private func make() -> Purchases {
+        Purchases(store: fake, settings: settings, retryDelay: .milliseconds(10))
+    }
 
-    @Test func nothingIsOwnedToBeginWithAndTheFallbackPriceShows() {
+    @Test func nothingIsOwnedToBeginWithAndNoPriceIsMadeUp() {
         let purchases = make()
         #expect(!purchases.ownsAll)
-        #expect(purchases.priceText == "£2.99")
+        #expect(purchases.priceText == nil)
         #expect(purchases.phase == .idle && purchases.message == nil)
     }
 
@@ -67,6 +69,43 @@ struct PurchasesTests {
         #expect(make().ownsAll, "and read back at the next launch")
     }
 
+    @Test func aPriceThatCannotBeLoadedIsRetriedByItself() async throws {
+        fake.priceText = nil
+        let purchases = make()
+        await purchases.start()
+        #expect(purchases.priceText == nil)
+        fake.priceText = "CHF 3.00"
+        for _ in 0..<100 where purchases.priceText == nil { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(purchases.priceText == "CHF 3.00")
+    }
+
+    @Test func nothingCanBeBoughtBeforeThePriceHasLoaded() async {
+        fake.priceText = nil
+        let purchases = make()
+        await purchases.buy()
+        #expect(fake.purchaseCalls == 0 && purchases.phase == .idle)
+    }
+
+    @Test func anApprovalThatComesThroughLaterClearsTheWaitingMessage() async throws {
+        fake.outcome = .pending
+        let purchases = make()
+        await purchases.start()
+        await purchases.buy()
+        #expect(purchases.phase == .pending)
+        fake.send(true)
+        for _ in 0..<50 where !purchases.ownsAll { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(purchases.ownsAll && purchases.message == nil)
+    }
+
+    @Test func labelsCarryThePriceOnlyOnceTheStoreHasGivenIt() {
+        #expect(PriceWords.label("Get all seven", price: "CHF 3.00") == "Get all seven, CHF 3.00")
+        #expect(PriceWords.label("Get all seven", price: nil) == "Get all seven")
+        #expect(PriceWords.otherSixSentence(price: "£2.99") == "The other six are £2.99.")
+        #expect(!PriceWords.otherSixSentence(price: nil).contains("£"))
+        #expect(PriceWords.orAllSeven(price: nil) == "or get all seven.")
+        #expect(HomeContent.Offer.otherSix.title(price: nil) == "Get the other six")
+    }
+
     @Test func aMissingPriceKeepsTheOneAlreadyKnown() async {
         let purchases = make()
         await purchases.start()
@@ -77,6 +116,7 @@ struct PurchasesTests {
 
     @Test func buyingUnlocksEverything() async {
         let purchases = make()
+        await purchases.start()
         await purchases.buy()
         #expect(purchases.ownsAll && purchases.phase == .idle)
         #expect(settings.ownsAll)
@@ -93,6 +133,7 @@ struct PurchasesTests {
     @Test func aPurchaseWaitingForApprovalSaysSo() async {
         fake.outcome = .pending
         let purchases = make()
+        await purchases.start()
         await purchases.buy()
         #expect(!purchases.ownsAll && purchases.phase == .pending)
         #expect(purchases.message == "Waiting for approval. The games will unlock when it comes through.")
@@ -103,6 +144,7 @@ struct PurchasesTests {
     @Test func aFailedPurchaseSaysNothingWasCharged() async {
         fake.purchaseError = FakeStore.Failure()
         let purchases = make()
+        await purchases.start()
         await purchases.buy()
         #expect(!purchases.ownsAll && purchases.phase == .failed)
         #expect(purchases.message == "That didn’t go through. Nothing has been charged.")

@@ -188,7 +188,7 @@ struct ResultSheet: View {
                 .typeface(52, .bold)
                 .foregroundStyle(Theme.text)
                 .lineLimit(1)
-                .minimumScaleFactor(0.5)
+                .minimumScaleFactor(0.35)
                 .padding(.top, 17)
                 .padding(.bottom, 18)
             Theme.lines.frame(height: 1)

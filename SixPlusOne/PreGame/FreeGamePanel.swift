@@ -27,7 +27,7 @@ struct FreeGamePanel: View {
 
     let edition: EditionInfo
     let access: Access
-    let price: String
+    let price: String?
     let context: Context
     let keep: () -> Void
     let buy: () -> Void
@@ -54,14 +54,14 @@ struct FreeGamePanel: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 22)
                 Text(access.canKeepAsOne(edition.number)
-                     ? "Keep it as your One to play it free for good, or get all seven for \(price)."
-                     : "The other six are \(price).")
+                     ? "Keep it as your One to play it free for good, \(PriceWords.orAllSeven(price: price))"
+                     : PriceWords.otherSixSentence(price: price))
                     .font(Typeface.font(21)).lineSpacing(6)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 18)
             case .afterGame(let title):
                 Text(edition.title).typeface(17).foregroundStyle(Theme.secondaryText).padding(.top, 8)
-                Text(title).typeface(56, .bold).lineLimit(1).minimumScaleFactor(0.5).padding(.top, 14)
+                Text(title).typeface(56, .bold).lineLimit(1).minimumScaleFactor(0.35).padding(.top, 14)
                 Text("That was your free game of \(name).")
                     .typeface(21).padding(.top, 16)
             }
@@ -69,12 +69,12 @@ struct FreeGamePanel: View {
             if access.canKeepAsOne(edition.number) {
                 Button("Keep \(name) as your One") { confirming = true }
                     .buttonStyle(MainButtonStyle())
-                Button("Get all seven, \(price)", action: buy)
+                Button(PriceWords.label("Get all seven", price: price), action: buy)
                     .buttonStyle(LinkButtonStyle(size: 18))
                     .frame(maxWidth: .infinity)
                     .padding(.top, 16)
             } else {
-                Button("Get the other six, \(price)", action: buy)
+                Button(PriceWords.label("Get the other six", price: price), action: buy)
                     .buttonStyle(MainButtonStyle())
             }
             if let done {
@@ -92,7 +92,7 @@ struct FreeGamePanel: View {
                 .font(Typeface.font(34, .bold)).lineSpacing(2)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 22)
-            Text("It’s the only game you can play free. You can’t change it later. The other six are \(price).")
+            Text("It’s the only game you can play free. You can’t change it later. \(PriceWords.otherSixSentence(price: price))")
                 .font(Typeface.font(21)).lineSpacing(6)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 18)
@@ -110,7 +110,7 @@ struct FreeGamePanel: View {
 struct FreeGameOverSheet: View {
     let edition: EditionInfo
     let access: Access
-    let price: String
+    let price: String?
     let keep: () -> Void
     let buy: () -> Void
 

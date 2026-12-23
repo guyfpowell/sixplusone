@@ -45,7 +45,9 @@ struct SettingsPage: View {
                                 HStack {
                                     Text("Get the other six")
                                     Spacer()
-                                    Text(model.purchases.priceText).foregroundStyle(Theme.secondaryText)
+                                    if let price = model.purchases.priceText {
+                                        Text(price).foregroundStyle(Theme.secondaryText)
+                                    }
                                 }
                                 .rowStyle()
                             }

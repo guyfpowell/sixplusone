@@ -7,7 +7,7 @@ struct PreGameSheet: View {
     let edition: EditionInfo
     let access: Access
     let library: Library
-    let price: String
+    let price: String?
     let start: (LaunchRequest) -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -24,7 +24,7 @@ struct PreGameSheet: View {
         let seatToMove: Seat?
     }
 
-    init(edition: EditionInfo, access: Access, library: Library, price: String,
+    init(edition: EditionInfo, access: Access, library: Library, price: String?,
          start: @escaping (LaunchRequest) -> Void) {
         self.edition = edition
         self.access = access
@@ -51,7 +51,7 @@ struct PreGameSheet: View {
                     HStack(alignment: .firstTextBaseline) {
                         Text(edition.title)
                             .typeface(34, .semibold).foregroundStyle(Theme.text)
-                            .lineLimit(1).minimumScaleFactor(0.6)
+                            .lineLimit(1).minimumScaleFactor(0.5)
                             .accessibilityAddTraits(.isHeader)
                         Spacer()
                         if !isPanel { rulesLink }

@@ -160,6 +160,7 @@ struct HomeView: View {
         HStack(alignment: .firstTextBaseline) {
             Text("Six Plus One")
                 .typeface(28, .semibold).foregroundStyle(Theme.text)
+                .lineLimit(1).minimumScaleFactor(0.6)
                 .accessibilityAddTraits(.isHeader)
             Spacer()
             Button("Players") { showsPlayers = true }
@@ -240,16 +241,32 @@ struct HomeView: View {
 
     @ViewBuilder private func footer(_ home: HomeContent) -> some View {
         if home.footnote != nil || home.offer != nil {
-            HStack(alignment: .firstTextBaseline) {
-                if let note = home.footnote {
-                    Text(note).typeface(17).foregroundStyle(Theme.secondaryText)
+            // The link sits beside the note if both fit on a line, and otherwise on a line of its own.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline) {
+                    footnote(home)
+                    Spacer(minLength: 12)
+                    offerLink(home)
                 }
-                Spacer()
-                if let offer = home.offer {
-                    Button(offer.title(price: model.purchases.priceText)) { showsPurchase = true }
-                        .buttonStyle(LinkButtonStyle(size: 17))
+                VStack(alignment: .leading, spacing: 0) {
+                    footnote(home)
+                    HStack { offerLink(home); Spacer(minLength: 0) }
                 }
             }
+        }
+    }
+
+    @ViewBuilder private func footnote(_ home: HomeContent) -> some View {
+        if let note = home.footnote {
+            Text(note).typeface(17).foregroundStyle(Theme.secondaryText)
+                .lineLimit(1).fixedSize(horizontal: true, vertical: false)
+        }
+    }
+
+    @ViewBuilder private func offerLink(_ home: HomeContent) -> some View {
+        if let offer = home.offer {
+            Button(offer.title(price: model.purchases.priceText)) { showsPurchase = true }
+                .buttonStyle(LinkButtonStyle(size: 17))
         }
     }
 
@@ -299,6 +316,7 @@ struct HomeView: View {
                     Spacer(minLength: 0)
                     HStack {
                         Text(kept.edition.name).typeface(34, .bold)
+                            .lineLimit(1).minimumScaleFactor(0.5)
                             .foregroundStyle(kept.edition.material.labelColor)
                         Spacer()
                     }
@@ -365,6 +383,7 @@ struct HeaderLinkStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(Typeface.font(18))
+            .lineLimit(1).fixedSize(horizontal: true, vertical: false)
             .foregroundStyle(Theme.secondaryText)
             .frame(minHeight: 44)
             .opacity(configuration.isPressed ? 0.5 : 1)

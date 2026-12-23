@@ -56,6 +56,7 @@ struct PurchasePage: View {
                     }
                     .font(Typeface.font(20)).lineSpacing(5)
                     .foregroundStyle(Theme.text)
+                    .lineLimit(nil)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 34)
                 }
@@ -64,6 +65,12 @@ struct PurchasePage: View {
                 .frame(maxWidth: .infinity)
             }
             VStack(spacing: 0) {
+                if purchases.priceText == nil {
+                    Text("Can’t reach the App Store just now. Trying again…")
+                        .typeface(15).foregroundStyle(Theme.secondaryText).padding(.bottom, 10)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 if let message = purchases.message {
                     Text(message).typeface(15).foregroundStyle(Theme.secondaryText).padding(.bottom, 10)
                         .multilineTextAlignment(.center)
@@ -71,10 +78,11 @@ struct PurchasePage: View {
                 Button {
                     Task { await purchases.buy() }
                 } label: {
-                    Text(purchases.phase == .purchasing ? "…" : purchases.priceText)
+                    Text(purchases.phase == .purchasing ? "…" : purchases.priceText ?? "Getting the price…")
                 }
                 .buttonStyle(MainButtonStyle())
-                .disabled(purchases.phase == .purchasing || purchases.phase == .restoring)
+                .disabled(purchases.priceText == nil
+                          || purchases.phase == .purchasing || purchases.phase == .restoring)
                 Button("Restore Purchases") { Task { await purchases.restore() } }
                     .buttonStyle(LinkButtonStyle(size: 18))
                     .padding(.top, 8)
@@ -89,5 +97,6 @@ struct PurchasePage: View {
             if owned { (completed ?? done)() }
         }
         .onDisappear { purchases.dismissMessage() }
+        .task { await purchases.start() }
     }
 }

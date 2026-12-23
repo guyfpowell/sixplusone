@@ -14,8 +14,9 @@ struct HomeContent: Equatable {
     enum Offer: Equatable {
         case allSeven, otherSix
 
-        func title(price: String) -> String {
-            self == .allSeven ? "Get all seven, \(price)" : "Get the other six, \(price)"
+        /// "Get the other six, £2.99", or without the price until the App Store has given it.
+        func title(price: String?) -> String {
+            PriceWords.label(self == .allSeven ? "Get all seven" : "Get the other six", price: price)
         }
     }
 

@@ -210,7 +210,7 @@ struct GameScreen<Edition: GameEdition>: View {
                 if isFreeEnd {
                     BottomSheet {
                         FreeGamePanel(edition: edition.info, access: access,
-                                      price: model?.purchases.priceText ?? "£2.99",
+                                      price: model?.purchases.priceText,
                                       context: .afterGame(title: result.title),
                                       keep: exits.keep,
                                       buy: { showsPurchase = true },

@@ -5,6 +5,8 @@ struct SpineView: View {
     let edition: EditionInfo
     let isLocked: Bool
     var isLifted = false
+    /// The size every spine name is set at, worked out once for the shelf.
+    let titleSize: CGFloat
 
     @Environment(\.colorScheme) private var scheme
 
@@ -12,11 +14,6 @@ struct SpineView: View {
         GeometryReader { proxy in
             let width = proxy.size.width
             let ink = edition.material.labelColor
-            let size = max(12, min(17, width * 0.36))
-            let locks = isLocked ? width * 0.62 : 0
-            let room = proxy.size.height - width * 1.35 - locks - 22
-            let line = Self.length(of: edition.name, size: size)
-            let fitted = line > room && room > 0 ? size * room / line : size
             ZStack(alignment: .top) {
                 Texture(name: edition.material.textureName(vertical: true))
                     .overlay {
@@ -29,7 +26,7 @@ struct SpineView: View {
                         .foregroundStyle(ink)
                         .padding(.top, width * 0.16)
                     Spacer(minLength: 0)
-                    spineTitle(size: fitted, ink: ink)
+                    spineTitle(size: titleSize, ink: ink)
                     if isLocked {
                         Image(systemName: "lock")
                             .font(.system(size: width * 0.42, weight: .regular))
@@ -60,6 +57,16 @@ struct SpineView: View {
             .frame(width: height, height: length)
     }
 
+    /// The one size for every name on a shelf of spines `width` wide and at least `height` tall:
+    /// the largest, up to 17, at which the longest name fits above a lock, even on a spine that has one.
+    static func commonSize(width: CGFloat, height: CGFloat, names: [String]) -> CGFloat {
+        let cap = min(17, max(9, width * 0.36))
+        let room = height - width * 1.35 - width * 0.62 - 22
+        guard let longest = names.max(by: { $0.count < $1.count }), room > 0 else { return 9 }
+        let atOne = length(of: longest, size: 1) - 2
+        return max(7, min(cap, (room - 2) / atOne))
+    }
+
     static func length(of name: String, size: CGFloat) -> CGFloat {
         ceil((name as NSString).size(withAttributes: [.font: Typeface.uiFont(size, .semibold)]).width) + 2
     }
@@ -82,13 +89,17 @@ struct ShelfView: View {
             let count = CGFloat(max(editions.count, 1))
             let width = min(70, (proxy.size.width - Self.gap * (count - 1)) / count)
             let room = max(0, proxy.size.height - Self.plank - 14)
+            // The shortest spine on the shelf sets the size, so no spine is set smaller than another.
+            let shortest = max(60, room - 16 + (Self.steps.min() ?? 0))
+            let titleSize = SpineView.commonSize(width: width, height: shortest,
+                                                 names: EditionInfo.all().map(\.name))
             VStack(spacing: 0) {
                 HStack(alignment: .bottom, spacing: Self.gap) {
                     ForEach(editions) { edition in
                         let step = Self.steps[(edition.number - 1) % Self.steps.count]
                         Button { select(edition) } label: {
                             SpineView(edition: edition, isLocked: locked.contains(edition.number),
-                                      isLifted: lifted == edition.number)
+                                      isLifted: lifted == edition.number, titleSize: titleSize)
                         }
                         .buttonStyle(.plain)
                         .frame(width: width, height: max(60, room - 16 + step))
@@ -141,6 +152,7 @@ struct PlateView: View {
                     HStack {
                         Text(info.name)
                             .typeface(min(34, height * 0.2), .bold)
+                            .lineLimit(1).minimumScaleFactor(0.5)
                             .foregroundStyle(ink)
                         Spacer()
                     }
@@ -182,7 +194,7 @@ struct ScoreBlock: View {
     private func column(_ name: String, _ score: Int, alignment: HorizontalAlignment) -> some View {
         VStack(alignment: alignment, spacing: 4) {
             Text(name.uppercased())
-                .typeface(14).tracking(2.4).lineLimit(1)
+                .typeface(14).tracking(2.4).lineLimit(1).minimumScaleFactor(0.6)
                 .foregroundStyle(Theme.secondaryText)
             Text("\(score)")
                 .typeface(68).foregroundStyle(Theme.text)

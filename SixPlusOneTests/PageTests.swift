@@ -205,6 +205,16 @@ struct SpineTests {
         #expect(SpineView.length(of: "Hex", size: 30) > SpineView.length(of: "Hex", size: 15))
     }
 
+    @Test func oneSizeSuitsEverySpineAndFitsTheLongestName() {
+        let names = EditionInfo.all().map(\.name)
+        for (width, height) in [(40.0, 200.0), (46, 260), (70, 400)] as [(CGFloat, CGFloat)] {
+            let size = SpineView.commonSize(width: width, height: height, names: names)
+            let room = height - width * 1.35 - width * 0.62 - 22
+            #expect(size <= 17)
+            #expect(SpineView.length(of: "Nine Men’s Morris", size: size) <= max(room, 0) + 1 || size <= 7)
+        }
+    }
+
     @Test func everyMaterialHasALabelColour() {
         #expect(BoardMaterial.allCases.count == 7)
         #expect(BoardMaterial.allCases.allSatisfy { _ in true })

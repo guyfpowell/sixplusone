@@ -6,6 +6,10 @@ struct MainButtonStyle: ButtonStyle {
         configuration.label
             .font(Typeface.font(20, .semibold))
             .foregroundStyle(Theme.buttonText)
+            // A long label wraps between words and the button grows; it is never cut short.
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 12).padding(.vertical, 8)
             .frame(maxWidth: .infinity, minHeight: 56)
             .background {
                 RoundedRectangle(cornerRadius: 6)
@@ -31,6 +35,7 @@ struct QuietButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(Typeface.font(17, weight))
+            .lineLimit(1).fixedSize(horizontal: true, vertical: false)
             .foregroundStyle(color)
             .frame(minWidth: 44, minHeight: 44, alignment: alignment)
             .contentShape(Rectangle())
@@ -46,6 +51,8 @@ struct LinkButtonStyle: ButtonStyle {
         configuration.label
             .font(Typeface.font(size))
             .underline()
+            // One line, whole: a link never breaks in the middle of its words.
+            .lineLimit(1).fixedSize(horizontal: true, vertical: false)
             .foregroundStyle(Theme.text)
             .frame(minWidth: 44, minHeight: 44)
             .contentShape(Rectangle())

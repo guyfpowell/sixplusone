@@ -133,7 +133,7 @@ struct PlayerPanel: View {
             .font(Typeface.font(layout.textSize))
             .foregroundStyle(Theme.text)
             .lineLimit(1)
-            .minimumScaleFactor(0.8)
+            .minimumScaleFactor(0.6)
     }
 
     @ViewBuilder private var controls: some View {
