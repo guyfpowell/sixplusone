@@ -10,8 +10,6 @@ extension EnvironmentValues {
     @Entry var sheetEdgeInset: CGFloat = 0
     /// The safe area at the edge opposite the one a sheet is rising from.
     @Entry var sheetTopInset: CGFloat = 0
-    /// How tall a sheet's content may be, so that content taller than that scrolls.
-    @Entry var sheetRoom: CGFloat = .infinity
 }
 
 /// How much of the screen a sheet's content may take, so that it never rises under the status bar.
@@ -26,23 +24,30 @@ enum SheetRoom {
     }
 }
 
-/// Content at its natural size, or scrolling if there is not room for that.
-struct FitOrScroll<Content: View>: View {
+/// One standard scroll view, as tall as its content up to `limit`. Content is built once, here:
+/// shorter than `limit` it is laid out in full and does not scroll, taller it scrolls.
+struct ContentScroll<Content: View>: View {
+    var limit: CGFloat = .infinity
     @ViewBuilder var content: Content
+    @State private var height: CGFloat = 0
 
     var body: some View {
-        ViewThatFits(in: .vertical) {
-            content
-            ScrollView { content }.scrollBounceBehavior(.basedOnSize)
+        ScrollView {
+            content.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(height: min(height, max(0, limit)))
     }
 }
 
-/// A sheet rising from the bottom edge of whoever it faces.
-struct BottomSheet<Content: View>: View {
+/// A sheet rising from the bottom edge of whoever it faces. It is as tall as its content, and no taller
+/// than the room below the status bar; above that the content scrolls. A footer stays in view below it.
+struct BottomSheet<Content: View, Footer: View>: View {
     @Environment(\.sheetEdgeInset) private var edgeInset
     @Environment(\.sheetTopInset) private var topInset
     @ViewBuilder var content: Content
+    @ViewBuilder var footer: Footer
+    @State private var footerHeight: CGFloat = 0
 
     var body: some View {
         GeometryReader { proxy in
@@ -54,9 +59,8 @@ struct BottomSheet<Content: View>: View {
                         .frame(width: 36, height: 5)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 12)
-                    // Taller than the screen allows, it scrolls, and starts below the status bar.
-                    FitOrScroll { content.environment(\.sheetRoom, room) }
-                        .frame(maxHeight: room)
+                    ContentScroll(limit: room - footerHeight) { content }
+                    footer.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { footerHeight = $0 }
                 }
                 .padding(.horizontal, 24)
                 .padding(.bottom, edgeInset + SheetRoom.belowContent)
@@ -68,6 +72,12 @@ struct BottomSheet<Content: View>: View {
             }
             .frame(maxWidth: .infinity)
         }
+    }
+}
+
+extension BottomSheet where Footer == EmptyView {
+    init(@ViewBuilder content: () -> Content) {
+        self.init(content: content, footer: { EmptyView() })
     }
 }
 
@@ -112,15 +122,11 @@ struct RulesSheet: View {
     let edition: EditionInfo
     let done: () -> Void
 
-    @Environment(\.sheetRoom) private var room
-
     var body: some View {
+        // The rules scroll; Done stays in view below them.
         BottomSheet {
-            ScrollView {
-                RulesBody(edition: edition, titleSize: 28).padding(.top, 8)
-            }
-            // Leaves room for Done, whatever the screen.
-            .frame(maxHeight: min(470, max(120, room - 64)))
+            RulesBody(edition: edition, titleSize: 28).padding(.top, 8)
+        } footer: {
             Button("Done", action: done)
                 .buttonStyle(LinkButtonStyle())
                 .frame(maxWidth: .infinity)

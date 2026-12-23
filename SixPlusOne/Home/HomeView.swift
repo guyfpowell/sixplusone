@@ -108,7 +108,6 @@ struct HomeView: View {
             FreeGameOverSheet(edition: info, access: access, price: model.purchases.priceText,
                               keep: { confirmKeep(info) },
                               buy: { purchaseHandoff.ask(); freeOver = nil })
-                .presentationDetents([.height(440)])
                 .presentationBackground(Theme.sheet)
                 .presentationDragIndicator(.visible)
                 .presentationCornerRadius(20)

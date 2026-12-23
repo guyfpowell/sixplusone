@@ -114,14 +114,41 @@ struct FreeGameOverSheet: View {
     let keep: () -> Void
     let buy: () -> Void
 
+    /// As tall as the panel, so the sheet is too, whatever the screen.
+    @State private var height: CGFloat = 440
+    @State private var bottomInset: CGFloat = 0
+
     var body: some View {
-        FitOrScroll {
+        ScrollView {
             FreeGamePanel(edition: edition, access: access, price: price, context: .atHome, keep: keep, buy: buy)
+                .frame(minHeight: 400)
                 .padding(.horizontal, 24).padding(.top, 28).padding(.bottom, 16)
                 .frame(maxWidth: 560)
                 .frame(maxWidth: .infinity)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .background(Theme.sheet.ignoresSafeArea())
+        .scrollBounceBehavior(.basedOnSize)
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { bottomInset = $0 }
+        .background(Theme.sheet.ignoresSafeArea())
+        .presentationDetents([.height(height + bottomInset)])
+    }
+}
+
+/// The sheet over the board when a free game has finished.
+struct FreeGameEndSheet: View {
+    let edition: EditionInfo
+    let access: Access
+    let price: String?
+    let title: String
+    let keep: () -> Void
+    let buy: () -> Void
+    let done: () -> Void
+
+    var body: some View {
+        BottomSheet {
+            FreeGamePanel(edition: edition, access: access, price: price,
+                          context: .afterGame(title: title), keep: keep, buy: buy, done: done)
+                .frame(minHeight: 400)
+        }
     }
 }

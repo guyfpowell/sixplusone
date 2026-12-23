@@ -208,15 +208,9 @@ struct GameScreen<Edition: GameEdition>: View {
             if let result = session.result(info: edition.info,
                                            drawReason: edition.drawReason(in: session.state)) {
                 if isFreeEnd {
-                    BottomSheet {
-                        FreeGamePanel(edition: edition.info, access: access,
-                                      price: model?.purchases.priceText,
-                                      context: .afterGame(title: result.title),
-                                      keep: exits.keep,
-                                      buy: { showsPurchase = true },
-                                      done: leave)
-                            .frame(minHeight: 400)
-                    }
+                    FreeGameEndSheet(edition: edition.info, access: access,
+                                     price: model?.purchases.priceText, title: result.title,
+                                     keep: exits.keep, buy: { showsPurchase = true }, done: leave)
                 } else {
                 ResultSheet(
                     result: result,
