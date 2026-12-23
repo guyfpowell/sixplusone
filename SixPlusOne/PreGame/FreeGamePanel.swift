@@ -54,7 +54,7 @@ struct FreeGamePanel: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 22)
                 Text(access.canKeepAsOne(edition.number)
-                     ? "Keep it as your One to play it free for good, \(PriceWords.orAllSeven(price: price))"
+                     ? "Keep it as your One and it’s always free, \(PriceWords.orAllSeven(price: price))"
                      : PriceWords.otherSixSentence(price: price))
                     .font(Typeface.font(21)).lineSpacing(6)
                     .fixedSize(horizontal: false, vertical: true)

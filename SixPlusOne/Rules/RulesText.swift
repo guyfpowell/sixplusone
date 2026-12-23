@@ -85,6 +85,8 @@ struct RulesPage: View {
         VStack(spacing: 0) {
             PageHeader(title: "Rules", done: done)
                 .padding(.horizontal, 24).padding(.top, 20)
+                .frame(maxWidth: 640)
+                .frame(maxWidth: .infinity)
             ScrollView {
                 RulesBody(edition: edition)
                     .padding(.horizontal, 24)

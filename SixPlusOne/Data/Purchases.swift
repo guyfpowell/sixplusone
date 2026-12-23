@@ -5,7 +5,7 @@ import StoreKit
 
 /// What the App Store says about the one purchase, "Get the other six".
 protocol PurchaseStore: Sendable {
-    /// The price as the person's store shows it, such as "£2.99". Nil if it can't be reached.
+    /// The price as the person's store shows it, as shown by the App Store. Nil if it can't be reached.
     func price() async -> String?
     func purchase() async throws -> PurchaseOutcome
     /// Whether the purchase is held, including through Family Sharing.
@@ -144,17 +144,17 @@ final class Purchases {
 
 /// Words that carry the price, which comes only from the App Store.
 enum PriceWords {
-    /// "Get all seven, £2.99", or "Get all seven" while there is no price.
+    /// "Get all seven" with the price after it, or alone while there is no price.
     static func label(_ words: String, price: String?) -> String {
         price.map { "\(words), \($0)" } ?? words
     }
 
-    /// "The other six are £2.99.", or a sentence that needs no price.
+    /// "The other six are" and the price, or a sentence that needs no price.
     static func otherSixSentence(price: String?) -> String {
         price.map { "The other six are \($0)." } ?? "You can get the other six whenever you like."
     }
 
-    /// "…, or get all seven for £2.99.", or "…, or get all seven."
+    /// "…, or get all seven for" and the price, or "…, or get all seven."
     static func orAllSeven(price: String?) -> String {
         "or get all seven" + (price.map { " for \($0)." } ?? ".")
     }

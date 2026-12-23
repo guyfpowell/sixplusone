@@ -3,8 +3,9 @@ import SwiftUI
 /// Which two players take the seats, screen 12.
 struct ChoosePlayersSheet: View {
     let library: Library
-    let current: PreGameModel.Pair?
-    let done: (PlayerRef, PlayerRef) -> Void
+    /// The players in the seats now, if any.
+    let current: (first: PlayerRef?, second: PlayerRef?)
+    let done: (PlayerRef?, PlayerRef?) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var players: [PlayerRef] = []
@@ -67,8 +68,8 @@ struct ChoosePlayersSheet: View {
         .background(Theme.sheet.ignoresSafeArea())
         .task {
             players = library.players()
-            first = current.flatMap { pair in players.first { $0.id == pair.near.id } }
-            second = current.flatMap { pair in players.first { $0.id == pair.far.id } }
+            first = current.first.flatMap { seat in players.first { $0.id == seat.id } }
+            second = current.second.flatMap { seat in players.first { $0.id == seat.id } }
         }
         .sheet(isPresented: $adding) {
             AddPlayerSheet(library: library) { added in
@@ -97,9 +98,10 @@ struct ChoosePlayersSheet: View {
         else { second = player }
     }
 
-    /// Done always closes the sheet. It changes the seats only if both are filled.
+    /// Done always closes the sheet. A list of rivalries changes only if both seats are filled;
+    /// the sheet's owner decides that.
     private func finish() {
-        if let pair = PlayerPick.pair(first, second) { done(pair.0, pair.1) }
+        done(first, second)
         dismiss()
     }
 }

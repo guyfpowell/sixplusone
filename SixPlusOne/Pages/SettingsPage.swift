@@ -17,6 +17,8 @@ struct SettingsPage: View {
         VStack(spacing: 0) {
             PageHeader(title: "Settings", done: done)
                 .padding(.horizontal, 24).padding(.top, 20)
+                .frame(maxWidth: 560)
+                .frame(maxWidth: .infinity)
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     group("Appearance") {

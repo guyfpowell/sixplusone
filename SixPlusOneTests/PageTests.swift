@@ -25,19 +25,24 @@ struct WordsTests {
         let editions = EditionInfo.all(region: nil)
         #expect(PurchaseWords.count(Access(), among: editions) == 7)
         #expect(PurchaseWords.count(Access(one: 6), among: editions) == 6)
-        #expect(PurchaseWords.headline(count: 6) == "Six more games, yours for good.")
-        #expect(PurchaseWords.headline(count: 7) == "Seven games, yours for good.")
+        #expect(PurchaseWords.headline(count: 6) == "Get the other six")
+        #expect(PurchaseWords.headline(count: 7) == "Get all seven")
     }
 
-    @Test func thePurchaseBlurbNamesThreeEditionsStillToBuy() {
-        let editions = EditionInfo.all(region: nil)
-        let six = editions.filter { $0.number != 6 }
-        #expect(PurchaseWords.blurb(on: six)
-                == "Reversi, Hex, Mancala and three more classics, each made in its own material.")
-        #expect(PurchaseWords.blurb(on: editions)
-                == "Draughts, Reversi, Hex and four more classics, each made in its own material.")
-        let american = EditionInfo.all(region: .unitedStates)
-        #expect(PurchaseWords.blurb(on: american).hasPrefix("Checkers, Reversi, Hex"))
+    @Test func thePurchaseTextIsTheFiveLinesInOrder() {
+        #expect(PurchaseWords.lines == [
+            "Just good games. No ads, no coins, no subscription.",
+            "Play with friends and family.",
+            "Table mode or pass and play.",
+            "Play the computer when there’s no one around.",
+            "Pay once and share them with your family.",
+        ])
+    }
+
+    @Test func noWordsOnTheScreenSayForGood() {
+        let words = PurchaseWords.lines + [PurchaseWords.headline(count: 6), PurchaseWords.headline(count: 7),
+                                           PriceWords.orAllSeven(price: nil), PriceWords.otherSixSentence(price: nil)]
+        #expect(!words.contains { $0.lowercased().contains("for good") })
     }
 }
 

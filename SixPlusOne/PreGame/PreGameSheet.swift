@@ -70,8 +70,8 @@ struct PreGameSheet: View {
         .background(Theme.sheet.ignoresSafeArea())
         .fullScreenCover(isPresented: $showsRules) { RulesPage(edition: edition) { showsRules = false } }
         .sheet(isPresented: $choosing) {
-            ChoosePlayersSheet(library: library, current: model.selectedPair) { near, far in
-                model.choose(near: near, far: far)
+            ChoosePlayersSheet(library: library, current: model.seats) { first, second in
+                model.choose(first: first, second: second)
             }
             .presentationBackground(Theme.sheet)
             .presentationDetents([.large])
@@ -103,14 +103,38 @@ struct PreGameSheet: View {
     private func firstTime(_ bound: Bindable<PreGameModel>, _ model: PreGameModel) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             SectionLabel("Who’s playing?").padding(.top, 28)
-            nameField("Player 1", "Name", text: bound.firstName).padding(.top, 20)
-            nameField("Player 2", "Name", text: bound.secondName).padding(.top, 22)
+            seatField("Player 1", player: model.seatOne, text: bound.firstName).padding(.top, 20)
+            seatField("Player 2", player: model.seatTwo, text: bound.secondName).padding(.top, 22)
             UnderlinedButton(title: "Or play the computer") {
                 model.selection = .solo
                 error = nil
             }
             .padding(.top, 14)
             modePicker(bound)
+        }
+    }
+
+    /// A player already in the seat, which opens Choose players, or a box to type a name in.
+    @ViewBuilder private func seatField(_ label: String, player: PlayerRef?, text: Binding<String>) -> some View {
+        if let player {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(label).typeface(15).foregroundStyle(Theme.secondaryText)
+                Button { choosing = true } label: {
+                    HStack {
+                        Text(player.name).typeface(26).foregroundStyle(Theme.text)
+                            .lineLimit(1).minimumScaleFactor(0.6)
+                        Spacer()
+                    }
+                    .padding(.bottom, 6)
+                    .overlay(alignment: .bottom) { Theme.text.opacity(0.85).frame(height: 1) }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(label), \(player.name)")
+                .accessibilityHint("Choose players")
+            }
+        } else {
+            nameField(label, "Name", text: text)
         }
     }
 

@@ -12,10 +12,12 @@ struct TestLibrary {
         let container = try Store.inMemory()
         self.container = container
         var time = Date(timeIntervalSince1970: 1_000_000)
+        // Its own defaults, so that no test sees another's last pair.
+        let defaults = UserDefaults(suiteName: "SixPlusOneTests.\(UUID().uuidString)") ?? .standard
         library = Library(context: ModelContext(container), now: {
             time += 1
             return time
-        })
+        }, defaults: defaults)
     }
 
     func players(_ names: String...) throws -> [PlayerRef] {

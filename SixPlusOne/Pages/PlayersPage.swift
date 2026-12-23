@@ -34,35 +34,32 @@ struct PlayersPage: View {
             $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
         }
         ZStack {
+            // The header and the list share one column, and every line in the list is a row
+            // with the same 24 point edges, so nothing starts or ends further in than the rest.
             VStack(spacing: 0) {
                 PageHeader(title: "Players", done: done)
                     .padding(.horizontal, 24).padding(.top, 20)
                 List {
                     if !rivalries.isEmpty {
-                        Section {
-                            ForEach(Array(rivalries.enumerated()), id: \.offset) { index, rivalry in
-                                rivalryRow(rivalry, isFirst: index == 0)
-                            }
-                        } header: {
-                            SectionLabel("Rivalries").padding(.top, 14)
+                        heading { SectionLabel("Rivalries") }
+                        ForEach(Array(rivalries.enumerated()), id: \.offset) { index, rivalry in
+                            rivalryRow(rivalry, isFirst: index == 0)
                         }
                     }
-                    Section {
-                        ForEach(players) { player in playerRow(player) }
-                    } header: {
+                    heading {
                         HStack {
                             SectionLabel("Players")
                             Spacer()
                             Button("Add a player") { adding = true }
                                 .buttonStyle(LinkButtonStyle(size: 17))
                         }
-                        .padding(.top, 14)
                     }
+                    ForEach(players) { player in playerRow(player) }
                 }
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
-                .frame(maxWidth: 640)
             }
+            .frame(maxWidth: 640)
             if let deleting {
                 ConfirmDialog(
                     title: "Delete \(deleting.name)?",
@@ -85,6 +82,17 @@ struct PlayersPage: View {
         }
     }
 
+    /// A section heading as a row, so that it has the same edges as the rows beneath it.
+    private func heading(@ViewBuilder _ content: () -> some View) -> some View {
+        content()
+            .padding(.top, 20).padding(.bottom, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .overlay(alignment: .bottom) { Hairline() }
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+            .listRowInsets(EdgeInsets(top: 0, leading: 24, bottom: 0, trailing: 24))
+    }
+
     private func rivalryRow(_ rivalry: Rivalry, isFirst: Bool) -> some View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 4) {
@@ -105,9 +113,10 @@ struct PlayersPage: View {
             }
         }
         .padding(.vertical, 12)
+        .overlay(alignment: .bottom) { Hairline() }
         .accessibilityElement(children: .combine)
         .listRowBackground(Color.clear)
-        .listRowSeparatorTint(Theme.lines)
+        .listRowSeparator(.hidden)
         .listRowInsets(EdgeInsets(top: 0, leading: 24, bottom: 0, trailing: 24))
     }
 
@@ -119,8 +128,9 @@ struct PlayersPage: View {
                 .typeface(16).foregroundStyle(Theme.secondaryText)
         }
         .frame(minHeight: 56)
+        .overlay(alignment: .bottom) { Hairline() }
         .listRowBackground(Color.clear)
-        .listRowSeparatorTint(Theme.lines)
+        .listRowSeparator(.hidden)
         .listRowInsets(EdgeInsets(top: 0, leading: 24, bottom: 0, trailing: 24))
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             Button("Delete") { deleting = player }.tint(Theme.alert)

@@ -36,6 +36,9 @@ struct Library {
 
     let context: ModelContext
     var now: () -> Date = Date.init
+    /// Where the last pair to play is kept: deleting a player deletes their games,
+    /// so the log alone cannot say who sat down last.
+    var defaults: UserDefaults = .standard
 
     private static let log = Logger(subsystem: "com.sixplusone.SixPlusOne", category: "library")
 
@@ -114,6 +117,41 @@ struct Library {
         return .pair(near: people[near.id] ?? near, far: people[far.id] ?? far)
     }
 
+    private static let lastPairKey = "lastPair"
+    private static let lastPairDateKey = "lastPairDate"
+
+    /// Who to put in the two seats when a game is about to start.
+    ///
+    /// The last pair to play, or the first two players added if no one has played. A seat
+    /// whose player has since been deleted goes to another player, or is empty if there
+    /// is no one else. Read fresh each time, so it follows the Players screen.
+    func startingSeats() -> (first: PlayerRef?, second: PlayerRef?) {
+        let everyone = players()
+        guard !everyone.isEmpty else { return (nil, nil) }
+        let people = people()
+        var wanted: (UUID, UUID)?
+        let lastLogged = history().last { game in
+            if case .pair = game.contest { return true } else { return false }
+        }
+        if let stored = defaults.stringArray(forKey: Self.lastPairKey), stored.count == 2,
+           let near = UUID(uuidString: stored[0]), let far = UUID(uuidString: stored[1]) {
+            let when = Date(timeIntervalSince1970: defaults.double(forKey: Self.lastPairDateKey))
+            if lastLogged.map({ when >= $0.date }) ?? true { wanted = (near, far) }
+        }
+        if wanted == nil, let lastLogged, case .pair(let black, let white) = lastLogged.contest {
+            wanted = (black.id, white.id)
+        }
+        guard let wanted else {
+            return (everyone[0], everyone.count > 1 ? everyone[1] : nil)
+        }
+        var first = people[wanted.0]
+        var second = people[wanted.1]
+        if first == second { second = nil }
+        if first == nil { first = everyone.first { $0 != second } }
+        if second == nil { second = everyone.first { $0 != first } }
+        return (first, second)
+    }
+
     // MARK: - Log
 
     func record(edition: Int, opponents: Opponents, blackSeat: Seat, winner: Seat?, resigned: Bool) {
@@ -122,6 +160,8 @@ struct Library {
         case .pair(let near, let far):
             entry.blackPlayerID = blackSeat == .near ? near.id : far.id
             entry.whitePlayerID = blackSeat == .near ? far.id : near.id
+            defaults.set([near.id.uuidString, far.id.uuidString], forKey: Self.lastPairKey)
+            defaults.set(entry.date.timeIntervalSince1970, forKey: Self.lastPairDateKey)
         case .solo(let level):
             entry.soloLevel = level.rawValue
             entry.youPlayedBlack = blackSeat == .near
