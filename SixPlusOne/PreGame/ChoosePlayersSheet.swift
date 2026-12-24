@@ -61,14 +61,7 @@ struct ChoosePlayersSheet: View {
         .padding(.horizontal, 24)
         .frame(maxWidth: 560)
         .frame(maxWidth: .infinity)
-        .titleBar("Choose players", color: Theme.sheet,
-                  leading: BarButton(title: "Cancel") { dismiss() },
-                  trailing: BarButton(title: "Done", weight: .semibold, action: finish))
-        .task {
-            players = library.players()
-            first = current.first.flatMap { seat in players.first { $0.id == seat.id } }
-            second = current.second.flatMap { seat in players.first { $0.id == seat.id } }
-        }
+        // Inside the title bar's stack: outside it, iOS 17 lays this sheet out for ever.
         .sheet(isPresented: $adding) {
             AddPlayerSheet(library: library) { added in
                 players = library.players()
@@ -76,6 +69,14 @@ struct ChoosePlayersSheet: View {
             }
             .presentationDetents([.height(360)])
             .sheetStyle()
+        }
+        .titleBar("Choose players", color: Theme.sheet,
+                  leading: BarButton(title: "Cancel") { dismiss() },
+                  trailing: BarButton(title: "Done", weight: .semibold, action: finish))
+        .task {
+            players = library.players()
+            first = current.first.flatMap { seat in players.first { $0.id == seat.id } }
+            second = current.second.flatMap { seat in players.first { $0.id == seat.id } }
         }
     }
 

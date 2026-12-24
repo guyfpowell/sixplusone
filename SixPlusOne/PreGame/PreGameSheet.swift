@@ -42,10 +42,7 @@ struct PreGameSheet: View {
         .padding(.horizontal, 24).padding(.bottom, 16)
         .frame(maxWidth: 560)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .titleBar(color: Theme.sheet,
-                  leading: BarButton(title: "Cancel") { dismiss() },
-                  trailing: BarButton(title: "Rules", underlined: true) { showsRules = true },
-                  isShown: isPanel)
+        // Inside the title bar's stack: outside it, iOS 17 lays this sheet out for ever.
         .fullScreenCover(isPresented: $showsRules) { RulesPage(edition: model.edition) { showsRules = false } }
         .sheet(isPresented: $choosing) {
             ChoosePlayersSheet(library: library, current: model.seats) { first, second in
@@ -54,6 +51,10 @@ struct PreGameSheet: View {
             .presentationDetents([.large])
             .sheetStyle()
         }
+        .titleBar(color: Theme.sheet,
+                  leading: BarButton(title: "Cancel") { dismiss() },
+                  trailing: BarButton(title: "Rules", underlined: true) { showsRules = true },
+                  isShown: isPanel)
     }
 
     private var rulesLink: some View {
