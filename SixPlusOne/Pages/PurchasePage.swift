@@ -35,45 +35,40 @@ struct PurchasePage: View {
         let offer = EditionInfo.all().filter { !access.isOwned($0.number) }
         let purchases = model.purchases
         VStack(spacing: 0) {
-            PageHeader(title: nil, done: done).padding(.horizontal, 24).padding(.top, 20)
+            // The button stays at the bottom; what is above it scrolls if it needs to.
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(PurchaseWords.headline(count: offer.count))
+                        .font(Typeface.font(38, .bold)).lineSpacing(2)
+                        .foregroundStyle(Theme.text)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 20)
+                    ShelfView(editions: offer, locked: [], select: { _ in })
+                        .frame(height: 280)
+                        .allowsHitTesting(false)
+                        .padding(.top, 28)
+                    VStack(alignment: .leading, spacing: 14) {
+                        ForEach(PurchaseWords.lines, id: \.self) { Text($0) }
+                    }
+                    .font(Typeface.font(20)).lineSpacing(5)
+                    .foregroundStyle(Theme.text)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 34)
+                }
+                .padding(.horizontal, 24).padding(.bottom, 24)
                 .frame(maxWidth: 560)
                 .frame(maxWidth: .infinity)
-            // One column that scrolls when it is taller than the screen. A message that
-            // appears pushes the button down rather than squeezing the text above it.
-            GeometryReader { proxy in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(PurchaseWords.headline(count: offer.count))
-                            .font(Typeface.font(38, .bold)).lineSpacing(2)
-                            .foregroundStyle(Theme.text)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(.top, 36)
-                        ShelfView(editions: offer, locked: [], select: { _ in })
-                            .frame(height: 280)
-                            .allowsHitTesting(false)
-                            .padding(.top, 28)
-                        VStack(alignment: .leading, spacing: 14) {
-                            ForEach(PurchaseWords.lines, id: \.self) { Text($0) }
-                        }
-                        .font(Typeface.font(20)).lineSpacing(5)
-                        .foregroundStyle(Theme.text)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, 34)
-                        Spacer(minLength: 24)
-                        buyBlock(purchases)
-                    }
-                    .padding(.horizontal, 24).padding(.bottom, 12)
-                    .frame(maxWidth: 560)
-                    .frame(maxWidth: .infinity, minHeight: proxy.size.height)
-                }
-                .scrollBounceBehavior(.basedOnSize)
             }
+            .scrollBounceBehavior(.basedOnSize)
+            buyBlock(purchases)
+                .padding(.horizontal, 24).padding(.top, 8).padding(.bottom, 12)
+                .frame(maxWidth: 560)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Theme.ground.ignoresSafeArea())
+        .titleBar(leading: BarButton(title: "Done", action: done))
         // Bought, or restored: nothing left to offer.
-        .onChange(of: purchases.ownsAll) { _, owned in
+        .onChange(of: purchases.ownsAll, initial: true) { _, owned in
             if owned { (completed ?? done)() }
         }
         .onDisappear { purchases.dismissMessage() }

@@ -19,9 +19,6 @@ struct ChoosePlayersSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            PageHeader(title: "Choose players", leading: "Cancel", done: { dismiss() },
-                       trailing: ("Done", finish))
-                .padding(.top, 22)
             HStack(alignment: .firstTextBaseline) {
                 Text(heading).typeface(30, .semibold).foregroundStyle(Theme.text)
                 Spacer()
@@ -32,40 +29,41 @@ struct ChoosePlayersSheet: View {
             }
             .padding(.top, 20).padding(.bottom, 8)
             Hairline()
-            ScrollView {
-                LazyVStack(spacing: 0) {
-                    ForEach(sorted) { player in
-                        let seat = seat(of: player)
-                        Button { toggle(player) } label: {
-                            HStack {
-                                Text(player.name)
-                                    .typeface(22, seat == nil ? .regular : .bold)
-                                    .foregroundStyle(Theme.text)
-                                Spacer()
-                                if let seat {
-                                    Text("Seat \(seat)").typeface(15, .semibold)
-                                        .foregroundStyle(Theme.secondaryText)
-                                }
-                            }
-                            .frame(minHeight: 58)
-                            .contentShape(Rectangle())
-                            .overlay(alignment: .bottom) { Hairline() }
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(seat == nil ? [] : .isSelected)
-                    }
+            List(selection: tapped) {
+                ForEach(sorted) { player in
+                    let seat = seat(of: player)
                     HStack {
-                        UnderlinedButton(title: "Add a player") { adding = true }
+                        Text(player.name)
+                            .typeface(22, seat == nil ? .regular : .bold)
+                            .foregroundStyle(Theme.text)
                         Spacer()
+                        if let seat {
+                            Text("Seat \(seat)").typeface(15, .semibold)
+                                .foregroundStyle(Theme.secondaryText)
+                        }
                     }
-                    .frame(minHeight: 64)
+                    .frame(minHeight: 58)
+                    .choiceRow()
+                    .choice(isOn: seat != nil)
+                    .tag(player)
                 }
+                HStack {
+                    UnderlinedButton(title: "Add a player") { adding = true }
+                    Spacer()
+                }
+                .frame(minHeight: 64)
+                .choiceRow(line: false)
+                .selectionDisabled()
             }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
         }
         .padding(.horizontal, 24)
         .frame(maxWidth: 560)
         .frame(maxWidth: .infinity)
-        .background(Theme.sheet.ignoresSafeArea())
+        .titleBar("Choose players", color: Theme.sheet,
+                  leading: BarButton(title: "Cancel") { dismiss() },
+                  trailing: BarButton(title: "Done", weight: .semibold, action: finish))
         .task {
             players = library.players()
             first = current.first.flatMap { seat in players.first { $0.id == seat.id } }
@@ -77,8 +75,13 @@ struct ChoosePlayersSheet: View {
                 toggle(added)
             }
             .presentationDetents([.height(360)])
-            .presentationBackground(Theme.sheet)
+            .sheetStyle()
         }
+    }
+
+    /// Two seats are filled from one list, so each tap is taken as it comes and nothing stays selected.
+    private var tapped: Binding<PlayerRef?> {
+        Binding { nil } set: { if let player = $0 { toggle(player) } }
     }
 
     private var heading: String {
@@ -106,6 +109,24 @@ struct ChoosePlayersSheet: View {
     }
 }
 
+extension View {
+    /// A row that can be chosen, spoken as one thing.
+    func choice(isOn: Bool) -> some View {
+        accessibilityElement(children: .combine)
+            .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+
+    /// A row of a list that is chosen from, with its edges set by the page and a hairline beneath.
+    func choiceRow(line: Bool = true) -> some View {
+        frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+            .overlay(alignment: .bottom) { if line { Hairline() } }
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+            .listRowInsets(EdgeInsets())
+    }
+}
+
 enum PlayerPick {
     /// Both seats, if both are filled.
     static func pair(_ first: PlayerRef?, _ second: PlayerRef?) -> (PlayerRef, PlayerRef)? {
@@ -126,9 +147,7 @@ struct AddPlayerSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            PageHeader(title: "Add a player", leading: "Cancel", done: { dismiss() }, trailing: ("Add", add))
-                .padding(.top, 22)
-            Text("Name").typeface(15).foregroundStyle(Theme.secondaryText).padding(.top, 26)
+            Text("Name").typeface(15).foregroundStyle(Theme.secondaryText).padding(.top, 12)
             TextField("Name", text: $name)
                 .font(Typeface.font(28))
                 .foregroundStyle(Theme.text)
@@ -149,7 +168,9 @@ struct AddPlayerSheet: View {
         .padding(.horizontal, 24)
         .frame(maxWidth: 560)
         .frame(maxWidth: .infinity)
-        .background(Theme.sheet.ignoresSafeArea())
+        .titleBar("Add a player", color: Theme.sheet,
+                  leading: BarButton(title: "Cancel") { dismiss() },
+                  trailing: BarButton(title: "Add", action: add))
         .onAppear { focused = true }
     }
 

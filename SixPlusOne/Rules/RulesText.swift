@@ -79,35 +79,30 @@ enum RulesText {
 /// A full page of rules, as on screens 17 to 23.
 struct RulesPage: View {
     let edition: EditionInfo
+    var color = Theme.ground
     let done: () -> Void
 
     var body: some View {
-        VStack(spacing: 0) {
-            PageHeader(title: "Rules", done: done)
-                .padding(.horizontal, 24).padding(.top, 20)
-                .frame(maxWidth: 640)
+        ScrollView {
+            RulesBody(edition: edition)
+                .padding(.horizontal, 24)
+                .padding(.top, 16).padding(.bottom, 32)
+                .frame(maxWidth: 640, alignment: .leading)
                 .frame(maxWidth: .infinity)
-            ScrollView {
-                RulesBody(edition: edition)
-                    .padding(.horizontal, 24)
-                    .padding(.top, 16).padding(.bottom, 32)
-                    .frame(maxWidth: 640, alignment: .leading)
-                    .frame(maxWidth: .infinity)
-            }
         }
-        .background(Theme.ground.ignoresSafeArea())
+        .titleBar("Rules", color: color, leading: BarButton(title: "Done", action: done))
     }
 }
 
-/// The title and every section. Used on the page and in the in-game sheet.
+/// The title and every section.
 struct RulesBody: View {
     let edition: EditionInfo
-    var titleSize: CGFloat = 36
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(edition.title)
-                .typeface(titleSize, .semibold)
+                .typeface(36, .semibold)
+                .lineLimit(1).minimumScaleFactor(0.6)
                 .foregroundStyle(Theme.text)
                 .padding(.bottom, 18)
             ForEach(RulesText.sections(for: edition.number), id: \.heading) { section in

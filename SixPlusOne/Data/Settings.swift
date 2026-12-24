@@ -1,3 +1,4 @@
+import SixPlusOneEngine
 import SwiftUI
 
 enum Appearance: String, CaseIterable {
@@ -25,6 +26,8 @@ struct AppSettings {
         static let sounds = "sounds"
         static let haptics = "haptics"
         static let ownsAll = "ownsAll"
+        static let tableMode = "tableMode"
+        static let level = "level"
     }
 
     var defaults: UserDefaults = .standard
@@ -53,6 +56,18 @@ struct AppSettings {
     var haptics: Bool {
         get { defaults.object(forKey: Key.haptics) as? Bool ?? true }
         nonmutating set { defaults.set(newValue, forKey: Key.haptics) }
+    }
+
+    /// Table or Pass, as last chosen.
+    var isTable: Bool {
+        get { defaults.object(forKey: Key.tableMode) as? Bool ?? true }
+        nonmutating set { defaults.set(newValue, forKey: Key.tableMode) }
+    }
+
+    /// The computer's level, as last chosen.
+    var level: Level {
+        get { defaults.string(forKey: Key.level).flatMap(Level.init) ?? .medium }
+        nonmutating set { defaults.set(newValue.rawValue, forKey: Key.level) }
     }
 
     /// What the App Store last said, so that a launch without a connection still knows.

@@ -37,55 +37,38 @@ struct PlayerPanel: View {
     let layout: GameLayout
     /// Everything in one centred row, for the sides of the screen.
     var isInline = false
-    var place = GameLayout.Place.bottom
-    /// The safe area at the screen edge this panel is against.
-    var edgeInset: CGFloat = 0
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        Group {
-            if isInline {
-                HStack(alignment: .firstTextBaseline, spacing: 28) {
-                    nameRow
-                    if let detail { small(detail) }
-                    if let status { small(status) }
-                    controls
-                }
-            } else {
-                lines
+        if isInline {
+            HStack(alignment: .firstTextBaseline, spacing: 24) {
+                nameRow
+                if let detail { small(detail) }
+                if let status { small(status) }
+                controls
             }
+        } else {
+            lines
         }
     }
 
-    /// The two lines, each set by its baseline.
+    /// The two lines: the name and status, then the detail and controls. Their heights do not
+    /// depend on what is in them, so the board never moves.
     private var lines: some View {
-        let isTop = place == .top
-        let edge = layout.edgeBaseline(place, inset: edgeInset)
-        // Below the board the name is the inner line; above it, upright, the outer one.
-        let nameOffset = isTop ? edge : edge + layout.lineGap
-        let controlsOffset = isTop ? edge + layout.lineGap : edge
-
-        return ZStack(alignment: isTop ? .top : .bottom) {
-            Color.clear
-            HStack(alignment: .firstTextBaseline) {
+        VStack(spacing: 0) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
                 nameRow
-                Spacer(minLength: 12)
+                Spacer(minLength: 0)
                 if let status { small(status) }
-            }
-            .alignmentGuide(isTop ? .top : .bottom) {
-                $0[.firstTextBaseline] + (isTop ? -nameOffset : nameOffset)
             }
             HStack(alignment: .firstTextBaseline, spacing: 24) {
                 if let detail { small(detail) }
                 Spacer(minLength: 0)
                 controls
             }
-            .alignmentGuide(isTop ? .top : .bottom) {
-                $0[.firstTextBaseline] + (isTop ? -controlsOffset : controlsOffset)
-            }
+            .frame(height: 44)
         }
-        .frame(height: layout.panelHeight(place, inset: edgeInset))
     }
 
     /// The height of a capital letter in the name's own face.

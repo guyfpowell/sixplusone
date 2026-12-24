@@ -183,15 +183,6 @@ struct HexEditionTests {
         #expect((size.height > size.width) == isVertical)
     }
 
-    @Test func aBoardFilledToTheShapeTheGameScreenGivesIsTheRightShape() {
-        // The game screen sizes the board by the ratio; the geometry then fills it exactly.
-        let layout = GameLayout(screen: CGSize(width: 390, height: 844), playersSitAtLongSides: false, isTable: false)
-        let size = layout.boardSize(in: CGSize(width: 340, height: 520), ratio: edition.boardRatio)
-        let geometry = HexGeometry(fitting: size, isVertical: true)
-        #expect(abs(geometry.size.width - size.width) < 0.001)
-        #expect(abs(geometry.size.height - size.height) < 0.001)
-    }
-
     @Test func theHexagonsAreBigEnoughToTapOnAnIPhoneSE() {
         // The game screen leaves about this much for the board on the smallest phone.
         let geometry = HexGeometry(fitting: se, isVertical: true)

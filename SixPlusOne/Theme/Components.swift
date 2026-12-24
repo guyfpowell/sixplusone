@@ -26,32 +26,6 @@ struct SectionLabel: View {
     }
 }
 
-/// The top of a full page: Done at the leading edge and a title in the middle.
-struct PageHeader: View {
-    let title: String?
-    var leading = "Done"
-    let done: () -> Void
-    var trailing: (title: String, action: () -> Void)?
-
-    var body: some View {
-        ZStack {
-            if let title {
-                Text(title).typeface(24, .semibold).foregroundStyle(Theme.text)
-                    .accessibilityAddTraits(.isHeader)
-            }
-            HStack {
-                Button(leading, action: done)
-                    .buttonStyle(QuietButtonStyle())
-                Spacer()
-                if let trailing {
-                    Button(trailing.title, action: trailing.action)
-                        .buttonStyle(QuietButtonStyle(weight: .semibold, color: Theme.text, alignment: .trailing))
-                }
-            }
-        }
-    }
-}
-
 /// A hairline between rows.
 struct Hairline: View {
     var body: some View {
@@ -86,34 +60,6 @@ struct LacquerToggleStyle: ToggleStyle {
     }
 }
 
-/// Two or three choices side by side, the chosen one filled in the lacquer.
-struct Segmented<Value: Hashable>: View {
-    let options: [(title: String, value: Value)]
-    @Binding var selection: Value
-
-    var body: some View {
-        HStack(spacing: 0) {
-            ForEach(options.indices, id: \.self) { index in
-                let option = options[index]
-                let chosen = option.value == selection
-                Button { selection = option.value } label: {
-                    Text(option.title)
-                        .typeface(17)
-                        .foregroundStyle(chosen ? Theme.buttonText : Theme.text)
-                        .frame(maxWidth: .infinity, minHeight: 40)
-                        .background(chosen ? Theme.buttonFill : .clear)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(chosen ? .isSelected : [])
-            }
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 6))
-        .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.text.opacity(0.8), lineWidth: 1) }
-        .frame(minHeight: 40)
-    }
-}
-
 /// Plain text with an underline, for the small actions in the sheets.
 struct UnderlinedButton: View {
     let title: String
@@ -124,51 +70,5 @@ struct UnderlinedButton: View {
     var body: some View {
         Button(title, action: action)
             .buttonStyle(LinkButtonStyle(size: size))
-    }
-}
-
-/// A rounded alert in the screens' style, over a dimmed ground: Delete Ben?
-struct ConfirmDialog: View {
-    let title: String
-    let message: String
-    let cancel: () -> Void
-    let confirmTitle: String
-    let confirm: () -> Void
-
-    var body: some View {
-        ZStack {
-            Theme.dimming.ignoresSafeArea().onTapGesture(perform: cancel)
-            VStack(alignment: .leading, spacing: 0) {
-                Text(title).typeface(20, .semibold)
-                Text(message)
-                    .typeface(16)
-                    .padding(.top, 14).padding(.bottom, 20)
-                    .fixedSize(horizontal: false, vertical: true)
-                HStack(spacing: 0) {
-                    dialogButton("Cancel", color: Theme.text, weight: .regular, action: cancel)
-                    Theme.lines.frame(width: 1)
-                    dialogButton(confirmTitle, color: Theme.alert, weight: .semibold, action: confirm)
-                }
-                .frame(height: 48)
-                .overlay(alignment: .top) { Hairline() }
-            }
-            .foregroundStyle(Theme.text)
-            .padding(.horizontal, 20).padding(.top, 23).padding(.bottom, 8)
-            .frame(maxWidth: 302)
-            .background(Theme.sheet, in: RoundedRectangle(cornerRadius: 14))
-            .padding(24)
-        }
-        .transition(.opacity)
-        .accessibilityAddTraits(.isModal)
-    }
-
-    private func dialogButton(_ title: String, color: Color, weight: Typeface.Weight,
-                              action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title).typeface(17, weight).foregroundStyle(color)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
     }
 }

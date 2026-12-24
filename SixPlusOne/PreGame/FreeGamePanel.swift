@@ -33,7 +33,8 @@ struct FreeGamePanel: View {
     let buy: () -> Void
     var done: (() -> Void)?
 
-    @State private var confirming = false
+    /// The plain question before the One is kept.
+    @Binding var confirming: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -113,16 +114,11 @@ struct FreeGameOverSheet: View {
     let price: String?
     let keep: () -> Void
     let buy: () -> Void
+    @Binding var confirming: Bool
 
     var body: some View {
-        ScrollView {
-            FreeGamePanel(edition: edition, access: access, price: price, context: .atHome, keep: keep, buy: buy)
-                .padding(.horizontal, 24).padding(.top, 28).padding(.bottom, 16)
-                .frame(maxWidth: 560)
-                .frame(maxWidth: .infinity)
-        }
-        .scrollBounceBehavior(.basedOnSize)
-        .background(Theme.sheet.ignoresSafeArea())
+        FreeGamePanel(edition: edition, access: access, price: price, context: .atHome,
+                      keep: keep, buy: buy, confirming: $confirming)
     }
 }
 
@@ -135,12 +131,11 @@ struct FreeGameEndSheet: View {
     let keep: () -> Void
     let buy: () -> Void
     let done: () -> Void
+    @Binding var confirming: Bool
 
     var body: some View {
-        BottomSheet {
-            FreeGamePanel(edition: edition, access: access, price: price,
-                          context: .afterGame(title: title), keep: keep, buy: buy, done: done)
-                .frame(height: 440)
-        }
+        FreeGamePanel(edition: edition, access: access, price: price,
+                      context: .afterGame(title: title), keep: keep, buy: buy, done: done,
+                      confirming: $confirming)
     }
 }

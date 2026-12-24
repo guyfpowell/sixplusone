@@ -1,27 +1,12 @@
 import SixPlusOneEngine
 import SwiftData
 import SwiftUI
-import UIKit
-
-/// A request to show something once the screen in the way has closed, because two
-/// sheets or pages cannot be put up or taken down in the same breath.
-struct Handoff: Equatable {
-    private(set) var isAsked = false
-
-    mutating func ask() { isAsked = true }
-
-    /// True once, if it was asked for.
-    mutating func take() -> Bool {
-        defer { isAsked = false }
-        return isAsked
-    }
-}
 
 /// The shelf, the current rivalry's score and your One.
 struct HomeView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(AppModel.self) private var model
-    @AppStorage(AppSettings.Key.appearance) private var appearance = Appearance.automatic
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     /// Watched so that the screen follows play, purchases and changes arriving from iCloud.
     @Query private var ownership: [Ownership]
@@ -29,16 +14,18 @@ struct HomeView: View {
     @Query private var playerRows: [Player]
     @Query private var savedRows: [SavedGame]
 
-    @State private var preGame: EditionInfo?
+    @State private var preGame: PreGame?
     @State private var freeOver: EditionInfo?
+    @State private var isConfirming = false
     @State private var showsPlayers = false
     @State private var showsSettings = false
     @State private var showsPurchase = false
     @State private var launch: Launch?
-    @State private var pendingLaunch: Launch?
     @State private var closedNotice: EditionInfo?
-    /// The purchase page waits for the sheet or page that asked for it to finish closing.
-    @State private var purchaseHandoff = Handoff()
+    /// Waits for the first screen to close before the next one opens.
+    @State private var next: Next?
+    /// The free-game sheet the purchase page was opened from.
+    @State private var purchaseFrom: EditionInfo?
 
     struct Launch: Identifiable {
         let edition: PlayableEdition
@@ -47,56 +34,96 @@ struct HomeView: View {
         var id: UUID { request.id }
     }
 
+    /// The sheet before a game, with the choices made on it so far.
+    private struct PreGame: Identifiable {
+        let id = UUID()
+        let model: PreGameModel
+    }
+
+    private enum Next {
+        case game(Launch)
+        case purchase(from: EditionInfo?)
+    }
+
     private var library: Library { Library(context: modelContext) }
 
     var body: some View {
         GeometryReader { outer in
-            content(size: outer.size, isClosed: model.isDuoClosed)
+            if isClosed {
+                closedShelf(margin: margin)
+            } else {
+                content(size: outer.size)
+            }
         }
         .background(Theme.ground.ignoresSafeArea())
-        .background(GamePresenter(item: launch) { game in
-            game.edition.makeScreen(game.request, library) { launch = nil }
-                .environment(model)
-                .preferredColorScheme(appearance.colorScheme)
-        })
-        .sheet(item: $preGame, onDismiss: {
-            if let pendingLaunch { launch = pendingLaunch; self.pendingLaunch = nil }
-        }) { info in
-            PreGameSheet(edition: info, access: access, library: library,
-                         price: model.purchases.priceText) { request in
-                guard let edition = Catalogue.playable(info.number) else { return }
-                pendingLaunch = Launch(edition: edition, request: request)
+        .sheet(item: whileOpen($preGame), onDismiss: openNext) { shown in
+            PreGameSheet(model: shown.model, library: library, isPanel: sizeClass == .regular) { request in
+                guard let edition = Catalogue.playable(shown.model.edition.number) else { return }
+                next = .game(Launch(edition: edition, request: request))
                 preGame = nil
             }
-            .presentationDetents(sheetDetents)
-            .presentationBackground(Theme.sheet)
-            .presentationDragIndicator(.visible)
-            .presentationCornerRadius(20)
+            .presentationDetents([.height(610)])
+            .sheetStyle()
         }
-        .sheet(item: $freeOver, onDismiss: openPurchaseIfAsked) { info in
+        .sheet(item: whileOpen($freeOver), onDismiss: openNext) { info in
             FreeGameOverSheet(edition: info, access: access, price: model.purchases.priceText,
                               keep: { confirmKeep(info) },
-                              buy: { purchaseHandoff.ask(); freeOver = nil })
-                .presentationDetents([.height(440)])
-                .presentationBackground(Theme.sheet)
-                .presentationDragIndicator(.visible)
-                .presentationCornerRadius(20)
+                              buy: { next = .purchase(from: info); freeOver = nil },
+                              confirming: $isConfirming)
+                .shortSheet(height: 440)
+        }
+        .sheet(item: closedSheet) { info in
+            BottomSheetNotice(caption: info.title, title: "Open to play.",
+                              note: "Every game is played on the inside screen.")
+                .shortSheet(height: 170)
         }
         .fullScreenCover(isPresented: $showsPlayers) { PlayersPage(done: { showsPlayers = false }) }
-        .fullScreenCover(isPresented: $showsSettings, onDismiss: openPurchaseIfAsked) {
-            SettingsPage(done: { showsSettings = false }, buy: { purchaseHandoff.ask(); showsSettings = false })
+        .fullScreenCover(isPresented: $showsSettings, onDismiss: openNext) {
+            SettingsPage(done: { showsSettings = false },
+                         buy: { next = .purchase(from: nil); showsSettings = false })
         }
-        .fullScreenCover(isPresented: $showsPurchase) {
+        .fullScreenCover(isPresented: $showsPurchase, onDismiss: purchaseClosed) {
             PurchasePage(access: access, done: { showsPurchase = false })
         }
+        .fullScreenCover(item: $launch) { launch in
+            launch.edition.makeScreen(launch.request, library) { self.launch = nil }
+        }
+        .onChange(of: isClosed) { closedNotice = nil }
         .task { await model.purchases.start() }
     }
 
-    private func openPurchaseIfAsked() {
-        if purchaseHandoff.take() { showsPurchase = true }
+    // MARK: - From one screen to the next
+
+    private func openNext() {
+        let step = next
+        next = nil
+        switch step {
+        case .game(let launch): self.launch = launch
+        case .purchase(let from): purchaseFrom = from; showsPurchase = true
+        case nil: break
+        }
     }
 
-    private var sheetDetents: Set<PresentationDetent> { [.fraction(0.78)] }
+    /// Without a purchase, back to the sheet it was opened from.
+    private func purchaseClosed() {
+        let from = purchaseFrom
+        purchaseFrom = nil
+        if let from, !access.isOwned(from.number) { freeOver = from }
+    }
+
+    // MARK: - The iPhone Duo
+
+    private var isClosed: Bool { model.isDuoClosed }
+    private var margin: CGFloat { sizeClass.pageMargin }
+
+    /// Out of the way while the iPhone Duo is closed, and back when it is opened.
+    private func whileOpen<Item>(_ item: Binding<Item?>) -> Binding<Item?> {
+        Binding { isClosed ? nil : item.wrappedValue } set: { if !isClosed { item.wrappedValue = $0 } }
+    }
+
+    private var closedSheet: Binding<EditionInfo?> {
+        Binding { isClosed ? closedNotice : nil } set: { closedNotice = $0 }
+    }
 
     // MARK: - What is owned
 
@@ -112,14 +139,11 @@ struct HomeView: View {
 
     // MARK: - Layout
 
-    @ViewBuilder private func content(size: CGSize, isClosed: Bool) -> some View {
-        let margin: CGFloat = size.width >= 600 ? 60 : size.width <= 375 ? 28 : 34
-        if isClosed {
-            closedShelf(margin: margin)
-        } else if size.width > size.height {
-            landscape(size: size, margin: margin)
+    @ViewBuilder private func content(size: CGSize) -> some View {
+        if size.width > size.height {
+            landscape(margin: margin)
         } else {
-            portrait(size: size, margin: margin)
+            portrait(margin: margin)
         }
     }
 
@@ -139,7 +163,7 @@ struct HomeView: View {
         .padding(.top, 20)
     }
 
-    private func portrait(size: CGSize, margin: CGFloat) -> some View {
+    private func portrait(margin: CGFloat) -> some View {
         let home = homeContent
         let rivalry = library.currentRivalry()
         return VStack(alignment: .leading, spacing: 0) {
@@ -147,13 +171,12 @@ struct HomeView: View {
             VStack(alignment: .leading, spacing: 0) {
                 top(home, rivalry: rivalry)
                 if let plate = home.plate {
-                    PlateView(plate: plate, height: min(210, max(150, (size.width - margin * 2) * 0.54))) {
-                        open(plate.edition)
-                    }
+                    PlateView(plate: plate) { open(plate.edition) }
+                        .frame(minHeight: 100, maxHeight: 175)
                     .padding(.top, rivalry == nil ? 24 : 30)
                     .padding(.bottom, 26)
                 }
-                shelf(home, closed: false)
+                shelf(home)
                     .padding(.top, home.plate == nil ? 24 : 0)
                 footer(home)
                     .padding(.top, 22)
@@ -164,7 +187,7 @@ struct HomeView: View {
         }
     }
 
-    private func landscape(size: CGSize, margin: CGFloat) -> some View {
+    private func landscape(margin: CGFloat) -> some View {
         let home = homeContent
         let rivalry = library.currentRivalry()
         return VStack(alignment: .leading, spacing: 0) {
@@ -174,12 +197,12 @@ struct HomeView: View {
                     top(home, rivalry: rivalry)
                     Spacer(minLength: 24)
                     if let plate = home.plate {
-                        PlateView(plate: plate, height: 210) { open(plate.edition) }
+                        PlateView(plate: plate) { open(plate.edition) }
+                            .frame(minHeight: 100, maxHeight: 210)
                     }
                     footer(home).padding(.top, 22)
                 }
-                .frame(maxWidth: size.width * 0.4)
-                shelf(home, closed: false)
+                shelf(home)
             }
             .padding(.horizontal, margin)
             .padding(.top, 36)
@@ -198,27 +221,17 @@ struct HomeView: View {
         }
     }
 
-    private func shelf(_ home: HomeContent, closed: Bool) -> some View {
-        ShelfView(editions: home.spines, locked: home.locked,
-                  lifted: closedNotice?.number, dimsOthers: closedNotice != nil) { info in
-            open(info)
-        }
-        .frame(minHeight: 200)
+    private func shelf(_ home: HomeContent) -> some View {
+        ShelfView(editions: home.spines, locked: home.locked) { open($0) }
+        .frame(minHeight: 160)
     }
 
     @ViewBuilder private func footer(_ home: HomeContent) -> some View {
         if home.footnote != nil || home.offer != nil {
-            // The link sits beside the note if both fit on a line, and otherwise on a line of its own.
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .firstTextBaseline) {
-                    footnote(home)
-                    Spacer(minLength: 12)
-                    offerLink(home)
-                }
-                VStack(alignment: .leading, spacing: 0) {
-                    footnote(home)
-                    HStack { offerLink(home); Spacer(minLength: 0) }
-                }
+            HStack(alignment: .firstTextBaseline) {
+                footnote(home)
+                Spacer(minLength: 12)
+                offerLink(home)
             }
         }
     }
@@ -226,41 +239,29 @@ struct HomeView: View {
     @ViewBuilder private func footnote(_ home: HomeContent) -> some View {
         if let note = home.footnote {
             Text(note).typeface(17).foregroundStyle(Theme.secondaryText)
-                .lineLimit(1).fixedSize(horizontal: true, vertical: false)
+                .lineLimit(1).minimumScaleFactor(0.75)
         }
     }
 
     @ViewBuilder private func offerLink(_ home: HomeContent) -> some View {
         if let offer = home.offer {
             Button(offer.title(price: model.purchases.priceText)) { showsPurchase = true }
-                .buttonStyle(LinkButtonStyle(size: 17))
+                .buttonStyle(LinkButtonStyle(size: 17, shrinks: true))
         }
     }
 
     // MARK: - The iPhone Duo, closed
 
     private func closedShelf(margin: CGFloat) -> some View {
-        ZStack(alignment: .bottom) {
-            VStack(alignment: .leading, spacing: 0) {
-                header(margin: margin).opacity(closedNotice == nil ? 1 : 0.5)
-                ShelfView(editions: EditionInfo.all(), locked: homeContent.locked,
-                          lifted: closedNotice?.number, dimsOthers: closedNotice != nil) { info in
-                    closedNotice = info
-                }
-                .padding(.horizontal, margin)
-                .padding(.top, 40).padding(.bottom, 24)
+        VStack(alignment: .leading, spacing: 0) {
+            header(margin: margin).opacity(closedNotice == nil ? 1 : 0.5)
+            ShelfView(editions: EditionInfo.all(), locked: homeContent.locked,
+                      lifted: closedNotice?.number, dimsOthers: closedNotice != nil) { info in
+                closedNotice = info
             }
-            if let info = closedNotice {
-                Theme.dimming.ignoresSafeArea().opacity(0.55)
-                    .onTapGesture { closedNotice = nil }
-                    .allowsHitTesting(true)
-                    .transition(.opacity)
-                BottomSheetNotice(caption: info.title, title: "Open to play.",
-                                  note: "Every game is played on the inside screen.")
-                    .transition(.move(edge: .bottom))
-            }
+            .padding(.horizontal, margin)
+            .padding(.top, 40).padding(.bottom, 24)
         }
-        .animation(.easeOut(duration: 0.2), value: closedNotice)
     }
 
     // MARK: - Actions
@@ -268,8 +269,10 @@ struct HomeView: View {
     /// A spine or a plate was tapped.
     private func open(_ info: EditionInfo) {
         if access.canPlay(info.number) {
-            preGame = info
+            preGame = PreGame(model: PreGameModel(edition: info, isOwned: access.isOwned(info.number),
+                                                  library: library))
         } else {
+            isConfirming = false
             freeOver = info
         }
     }
@@ -292,17 +295,15 @@ struct HeaderLinkStyle: ButtonStyle {
     }
 }
 
-/// A short notice rising from the bottom edge.
+/// The words of a short notice.
 struct BottomSheetNotice: View {
     let caption: String
     let title: String
     let note: String
 
     var body: some View {
-        BottomSheet {
-            Text(caption).typeface(16).foregroundStyle(Theme.secondaryText).padding(.top, 8)
-            Text(title).typeface(36, .bold).foregroundStyle(Theme.text).padding(.top, 14)
-            Text(note).typeface(18).foregroundStyle(Theme.secondaryText).padding(.top, 10).padding(.bottom, 14)
-        }
+        Text(caption).typeface(16).foregroundStyle(Theme.secondaryText).padding(.top, 8)
+        Text(title).typeface(36, .bold).foregroundStyle(Theme.text).padding(.top, 14)
+        Text(note).typeface(18).foregroundStyle(Theme.secondaryText).padding(.top, 10).padding(.bottom, 14)
     }
 }

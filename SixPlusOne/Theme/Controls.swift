@@ -46,13 +46,16 @@ struct QuietButtonStyle: ButtonStyle {
 /// An underlined word, such as Undo or Menu. Its baseline is the word's.
 struct LinkButtonStyle: ButtonStyle {
     var size: CGFloat = 16
+    /// Gets slightly smaller where it shares a narrow line, instead of keeping its full width.
+    var shrinks = false
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(Typeface.font(size))
             .underline()
             // One line, whole: a link never breaks in the middle of its words.
-            .lineLimit(1).fixedSize(horizontal: true, vertical: false)
+            .lineLimit(1).minimumScaleFactor(shrinks ? 0.75 : 1)
+            .fixedSize(horizontal: !shrinks, vertical: false)
             .foregroundStyle(Theme.text)
             .frame(minWidth: 44, minHeight: 44)
             .contentShape(Rectangle())

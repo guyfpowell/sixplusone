@@ -300,4 +300,13 @@ struct PreGameTests {
         #expect(model().level == .medium)
         #expect(model().isTable)
     }
+
+    @Test func tableOrPassAndTheLevelStartOnWhateverWasChosenLast() {
+        let first = model()
+        first.isTable = false
+        first.level = .hard
+        #expect(!model().isTable && model().level == .hard)
+        model().isTable = true
+        #expect(model().isTable && model().level == .hard)
+    }
 }

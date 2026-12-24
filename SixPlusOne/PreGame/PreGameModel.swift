@@ -15,7 +15,7 @@ final class PreGameModel {
         var title: String { "\(near.name) v \(far.name)" }
     }
 
-    enum Selection: Equatable {
+    enum Selection: Hashable {
         case pair(ContestKey)
         /// Names typed in, for people who have not played yet.
         case typed
@@ -30,8 +30,9 @@ final class PreGameModel {
 
     private(set) var pairs: [Pair]
     var selection: Selection
-    var level = Level.medium
-    var isTable = true
+    /// These two start on whatever was chosen last time.
+    var level: Level { didSet { settings.level = level } }
+    var isTable: Bool { didSet { settings.isTable = isTable } }
     /// Players already in the seats of the two-name form. An empty seat is a blank name box.
     private(set) var seatOne: PlayerRef?
     private(set) var seatTwo: PlayerRef?
@@ -39,11 +40,16 @@ final class PreGameModel {
     var secondName = ""
 
     @ObservationIgnored private let library: Library
+    @ObservationIgnored private let settings: AppSettings
 
     init(edition: EditionInfo, isOwned: Bool, library: Library) {
         self.edition = edition
         self.isOwned = isOwned
         self.library = library
+        let settings = AppSettings(defaults: library.defaults)
+        self.settings = settings
+        level = settings.level
+        isTable = settings.isTable
         let recent = library.rivalries().prefix(Self.recentLimit).map { rivalry in
             Pair(near: rivalry.first, far: rivalry.second,
                  record: "\(rivalry.firstWins)–\(rivalry.secondWins)")

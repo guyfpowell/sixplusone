@@ -10,7 +10,7 @@ final class AppModel {
     private(set) var generation = 0
     let purchases: Purchases
     let settings: AppSettings
-    /// True while the iPhone Duo is closed, from the hinge status the system reports.
+    /// An iPhone Duo, closed. It decides which screen shows, never how one is laid out.
     var isDuoClosed = false
 
     @ObservationIgnored private let makeContainer: @MainActor (Bool) throws -> ModelContainer

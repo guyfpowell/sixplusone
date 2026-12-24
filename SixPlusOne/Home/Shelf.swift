@@ -128,41 +128,53 @@ private struct Plank: View {
 /// Your One, or the edition played last, pulled from the shelf.
 struct PlateView: View {
     let plate: HomeContent.Plate
-    let height: CGFloat
     let action: () -> Void
 
     var body: some View {
-        let info = plate.edition
-        let ink = info.material.labelColor
-        Button(action: action) {
+        Button(action: action) { EditionPlate(edition: plate.edition, caption: plate.caption) }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(plate.caption), \(plate.edition.title)")
+    }
+}
+
+/// A plate cut from an edition's material, with its number and name. It fills the height it is given.
+struct EditionPlate: View {
+    let edition: EditionInfo
+    let caption: String
+
+    var body: some View {
+        let ink = edition.material.labelColor
+        GeometryReader { proxy in
+            let height = proxy.size.height
             ZStack {
-                BoardSurface(material: info.material, outline: RoundedRectangle(cornerRadius: 6))
+                BoardSurface(material: edition.material, outline: RoundedRectangle(cornerRadius: 6))
                 VStack {
                     HStack(alignment: .top) {
-                        Text(plate.caption.uppercased())
+                        Text(caption.uppercased())
                             .typeface(14).tracking(2.4)
+                            .lineLimit(1).minimumScaleFactor(0.6)
                             .foregroundStyle(ink.opacity(0.85))
                         Spacer()
-                        Text("\(info.number)")
-                            .font(Typeface.font(height * 0.62, .bold))
+                        Text("\(edition.number)")
+                            .typeface(height * 0.62, .bold)
                             .foregroundStyle(ink)
-                            .padding(.top, -height * 0.06)
                     }
                     Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 22).padding(.vertical, 18)
+                VStack {
+                    Spacer(minLength: 0)
                     HStack {
-                        Text(info.name)
+                        Text(edition.name)
                             .typeface(min(34, height * 0.2), .bold)
                             .lineLimit(1).minimumScaleFactor(0.5)
                             .foregroundStyle(ink)
-                        Spacer()
+                        Spacer(minLength: height * 0.5)
                     }
                 }
                 .padding(.horizontal, 22).padding(.vertical, 18)
             }
-            .frame(height: height)
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(plate.caption), \(info.title)")
     }
 }
 

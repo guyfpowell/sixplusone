@@ -24,6 +24,7 @@ struct PlayersPage: View {
 
     @State private var adding = false
     @State private var deleting: PlayerRef?
+    @State private var asksDelete = false
 
     private var library: Library { Library(context: modelContext) }
 
@@ -33,53 +34,46 @@ struct PlayersPage: View {
         let players = library.players().sorted {
             $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
         }
-        ZStack {
-            // The header and the list share one column, and every line in the list is a row
-            // with the same 24 point edges, so nothing starts or ends further in than the rest.
-            VStack(spacing: 0) {
-                PageHeader(title: "Players", done: done)
-                    .padding(.horizontal, 24).padding(.top, 20)
-                List {
-                    if !rivalries.isEmpty {
-                        heading { SectionLabel("Rivalries") }
-                        ForEach(Array(rivalries.enumerated()), id: \.offset) { index, rivalry in
-                            rivalryRow(rivalry, isFirst: index == 0)
-                        }
-                    }
-                    heading {
-                        HStack {
-                            SectionLabel("Players")
-                            Spacer()
-                            Button("Add a player") { adding = true }
-                                .buttonStyle(LinkButtonStyle(size: 17))
-                        }
-                    }
-                    ForEach(players) { player in playerRow(player) }
+        // Every line in the list is a row
+        // with the same 24 point edges, so nothing starts or ends further in than the rest.
+        List {
+            if !rivalries.isEmpty {
+                heading { SectionLabel("Rivalries") }
+                ForEach(Array(rivalries.enumerated()), id: \.offset) { index, rivalry in
+                    rivalryRow(rivalry, isFirst: index == 0)
                 }
-                .listStyle(.plain)
-                .scrollContentBackground(.hidden)
             }
-            .frame(maxWidth: 640)
-            if let deleting {
-                ConfirmDialog(
-                    title: "Delete \(deleting.name)?",
-                    message: PlayerWords.deleteMessage(name: deleting.name, games: library.gameCount(of: deleting)),
-                    cancel: { self.deleting = nil },
-                    confirmTitle: "Delete",
-                    confirm: {
-                        library.deletePlayer(deleting)
-                        self.deleting = nil
-                    })
+            heading {
+                HStack {
+                    SectionLabel("Players")
+                    Spacer()
+                    Button("Add a player") { adding = true }
+                        .buttonStyle(LinkButtonStyle(size: 17))
+                }
             }
+            ForEach(players) { player in playerRow(player) }
         }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .frame(maxWidth: 640)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Theme.ground.ignoresSafeArea())
-        .animation(.easeOut(duration: 0.2), value: deleting)
+        .titleBar("Players", leading: BarButton(title: "Done", action: done))
+        .alert("Delete \(deleting?.name ?? "")?", isPresented: $asksDelete, presenting: deleting) { player in
+            Button("Cancel", role: .cancel) {}
+            Button("Delete", role: .destructive) { library.deletePlayer(player) }
+        } message: { player in
+            Text(PlayerWords.deleteMessage(name: player.name, games: library.gameCount(of: player)))
+        }
         .sheet(isPresented: $adding) {
             AddPlayerSheet(library: library) { _ in }
                 .presentationDetents([.height(360)])
-                .presentationBackground(Theme.sheet)
+                .sheetStyle()
         }
+    }
+
+    private func askToDelete(_ player: PlayerRef) {
+        deleting = player
+        asksDelete = true
     }
 
     /// A section heading as a row, so that it has the same edges as the rows beneath it.
@@ -133,8 +127,8 @@ struct PlayersPage: View {
         .listRowSeparator(.hidden)
         .listRowInsets(EdgeInsets(top: 0, leading: 24, bottom: 0, trailing: 24))
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-            Button("Delete") { deleting = player }.tint(Theme.alert)
+            Button("Delete") { askToDelete(player) }.tint(Theme.alert)
         }
-        .accessibilityAction(named: "Delete") { deleting = player }
+        .accessibilityAction(named: "Delete") { askToDelete(player) }
     }
 }

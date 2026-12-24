@@ -4,15 +4,13 @@ import SwiftUI
 
 /// Who's playing, Table or Pass, and Play: screens 10, 11, 14, 15 and 59.
 struct PreGameSheet: View {
-    let edition: EditionInfo
-    let access: Access
+    let model: PreGameModel
     let library: Library
-    let price: String?
+    /// The centred panel on iPad and the open iPhone Duo, which has Cancel and Rules in a bar.
+    let isPanel: Bool
     let start: (LaunchRequest) -> Void
 
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.horizontalSizeClass) private var sizeClass
-    @State private var model: PreGameModel
     @State private var error: String?
     @State private var offer: Offer?
     @State private var showsRules = false
@@ -24,57 +22,37 @@ struct PreGameSheet: View {
         let seatToMove: Seat?
     }
 
-    init(edition: EditionInfo, access: Access, library: Library, price: String?,
-         start: @escaping (LaunchRequest) -> Void) {
-        self.edition = edition
-        self.access = access
-        self.library = library
-        self.price = price
-        self.start = start
-        _model = State(initialValue: PreGameModel(edition: edition, isOwned: access.isOwned(edition.number),
-                                                  library: library))
-    }
-
-    private var isPanel: Bool { sizeClass == .regular }
-
     var body: some View {
-        Group {
-                VStack(alignment: .leading, spacing: 0) {
-                    if isPanel {
-                        HStack {
-                            Button("Cancel") { dismiss() }
-                                .buttonStyle(QuietButtonStyle())
-                            Spacer()
-                            rulesLink
-                        }
-                    }
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(edition.title)
-                            .typeface(34, .semibold).foregroundStyle(Theme.text)
-                            .lineLimit(1).minimumScaleFactor(0.5)
-                            .accessibilityAddTraits(.isHeader)
-                        Spacer()
-                        if !isPanel { rulesLink }
-                    }
-                    .padding(.top, isPanel ? 14 : 24)
-                    if let offer {
-                        resume(offer, model: model)
-                    } else {
-                        setup(model)
-                    }
-                }
-                .padding(.horizontal, 24).padding(.bottom, 16)
-                .frame(maxWidth: 560)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(model.edition.title)
+                    .typeface(34, .semibold).foregroundStyle(Theme.text)
+                    .lineLimit(1).minimumScaleFactor(0.5)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                if !isPanel { rulesLink }
+            }
+            .padding(.top, isPanel ? 14 : 24)
+            if let offer {
+                resume(offer, model: model)
+            } else {
+                setup(model)
+            }
         }
+        .padding(.horizontal, 24).padding(.bottom, 16)
+        .frame(maxWidth: 560)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(Theme.sheet.ignoresSafeArea())
-        .fullScreenCover(isPresented: $showsRules) { RulesPage(edition: edition) { showsRules = false } }
+        .titleBar(color: Theme.sheet,
+                  leading: BarButton(title: "Cancel") { dismiss() },
+                  trailing: BarButton(title: "Rules", underlined: true) { showsRules = true },
+                  isShown: isPanel)
+        .fullScreenCover(isPresented: $showsRules) { RulesPage(edition: model.edition) { showsRules = false } }
         .sheet(isPresented: $choosing) {
             ChoosePlayersSheet(library: library, current: model.seats) { first, second in
                 model.choose(first: first, second: second)
             }
-            .presentationBackground(Theme.sheet)
             .presentationDetents([.large])
+            .sheetStyle()
         }
     }
 
@@ -88,16 +66,37 @@ struct PreGameSheet: View {
     @ViewBuilder private func setup(_ model: PreGameModel) -> some View {
         let bound = Bindable(model)
         if model.isFirstTime && !model.isSolo {
-            firstTime(bound, model)
+            ScrollView {
+                firstTime(bound, model)
+                tableOrPass(bound).padding(.top, 22)
+            }
+            .scrollBounceBehavior(.basedOnSize)
         } else {
             returning(bound, model)
         }
         if let error {
             Text(error).typeface(16).foregroundStyle(Theme.alert).padding(.top, 12)
         }
-        Spacer(minLength: 16)
         Button("Play") { play(model) }
             .buttonStyle(MainButtonStyle())
+            .padding(.top, 16)
+    }
+
+    private func tableOrPass(_ bound: Bindable<PreGameModel>) -> some View {
+        Picker("Table or Pass", selection: bound.isTable) {
+            Text("Table").tag(true)
+            Text("Pass").tag(false)
+        }
+        .pickerStyle(.segmented)
+        .controlSize(.large)
+    }
+
+    private func levels(_ bound: Bindable<PreGameModel>) -> some View {
+        Picker("Level", selection: bound.level) {
+            ForEach(Level.allCases, id: \.self) { Text($0.title).tag($0) }
+        }
+        .pickerStyle(.segmented)
+        .controlSize(.large)
     }
 
     private func firstTime(_ bound: Bindable<PreGameModel>, _ model: PreGameModel) -> some View {
@@ -110,7 +109,6 @@ struct PreGameSheet: View {
                 error = nil
             }
             .padding(.top, 14)
-            modePicker(bound)
         }
     }
 
@@ -159,12 +157,10 @@ struct PreGameSheet: View {
     }
 
     private func returning(_ bound: Bindable<PreGameModel>, _ model: PreGameModel) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Hairline().padding(.top, 18)
+        List(selection: chosen(model)) {
             ForEach(model.pairs) { pair in
-                row(pair.title, trailing: pair.record, isOn: model.selection == .pair(pair.id)) {
-                    model.selection = .pair(pair.id); error = nil
-                }
+                row(pair.title, trailing: pair.record, isOn: model.selection == .pair(pair.id))
+                    .tag(PreGameModel.Selection.pair(pair.id))
             }
             if !model.isFirstTime {
                 HStack {
@@ -172,52 +168,61 @@ struct PreGameSheet: View {
                     Spacer()
                 }
                 .frame(minHeight: 56)
-                .overlay(alignment: .top) { Hairline() }
+                .choiceRow()
+                .selectionDisabled()
             }
             row("You v Computer", trailing: model.isSolo ? model.soloSummary(model.level) : nil,
-                isOn: model.isSolo, topLine: true) {
-                model.selection = .solo; error = nil
-            }
-            if model.isSolo {
-                Segmented(options: Level.allCases.map { ($0.title, $0) }, selection: bound.level)
-                    .padding(.top, 6)
-                if model.isFirstTime {
-                    UnderlinedButton(title: "Or play two players") { model.selection = .typed }
+                isOn: model.isSolo, line: false)
+                .tag(PreGameModel.Selection.solo)
+            Group {
+                if model.isSolo {
+                    levels(bound).padding(.top, 4)
+                    if model.isFirstTime {
+                        HStack {
+                            UnderlinedButton(title: "Or play two players") { model.selection = .typed }
+                            Spacer()
+                        }
                         .padding(.top, 10)
+                    }
+                } else {
+                    tableOrPass(bound).padding(.top, 16)
                 }
-            } else {
-                modePicker(bound).padding(.top, 14)
             }
+            .choiceRow(line: false)
+            .selectionDisabled()
+        }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .scrollBounceBehavior(.basedOnSize)
+        .overlay(alignment: .top) { Hairline() }
+        .padding(.top, 18)
+    }
+
+    /// The row chosen. A list can be left with nothing chosen; who is playing can't.
+    private func chosen(_ model: PreGameModel) -> Binding<PreGameModel.Selection?> {
+        Binding { model.selection } set: {
+            if let choice = $0 { model.selection = choice; error = nil }
         }
     }
 
-    private func modePicker(_ bound: Bindable<PreGameModel>) -> some View {
-        Segmented(options: [("Table", true), ("Pass", false)], selection: bound.isTable)
-            .padding(.top, 22)
-    }
-
-    private func row(_ title: String, trailing: String?, isOn: Bool, topLine: Bool = false,
-                     action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack {
-                Text(title).typeface(21, isOn ? .bold : .regular).foregroundStyle(Theme.text)
-                Spacer()
-                if let trailing {
-                    Text(trailing).typeface(16).foregroundStyle(Theme.secondaryText)
-                }
-                Circle()
-                    .strokeBorder(Theme.text, lineWidth: 1.2)
-                    .background(Circle().fill(isOn ? Theme.text : .clear))
-                    .frame(width: 22, height: 22)
-                    .padding(.leading, 10)
+    private func row(_ title: String, trailing: String?, isOn: Bool, line: Bool = true) -> some View {
+        HStack {
+            Text(title).typeface(21, isOn ? .bold : .regular).foregroundStyle(Theme.text)
+                .lineLimit(1).minimumScaleFactor(0.6)
+            Spacer()
+            if let trailing {
+                Text(trailing).typeface(16).foregroundStyle(Theme.secondaryText)
+                    .lineLimit(1).minimumScaleFactor(0.6)
             }
-            .frame(minHeight: 56)
-            .contentShape(Rectangle())
-            .overlay(alignment: .top) { if topLine { Hairline() } }
-            .overlay(alignment: .bottom) { if !topLine { Hairline() } }
+            Circle()
+                .strokeBorder(Theme.text, lineWidth: 1.2)
+                .background(Circle().fill(isOn ? Theme.text : .clear))
+                .frame(width: 22, height: 22)
+                .padding(.leading, 10)
         }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isOn ? .isSelected : [])
+        .frame(minHeight: 56)
+        .choiceRow(line: line)
+        .choice(isOn: isOn)
     }
 
     // MARK: - Resume
@@ -254,7 +259,7 @@ struct PreGameSheet: View {
             let opponents = try model.opponents()
             let request = model.request(opponents)
             if let saved = model.savedGame(for: opponents) {
-                let mover = Catalogue.playable(edition.number)?.seatToMove(saved)
+                let mover = Catalogue.playable(model.edition.number)?.seatToMove(saved)
                 offer = Offer(saved: saved, request: request, seatToMove: mover)
             } else {
                 start(request)

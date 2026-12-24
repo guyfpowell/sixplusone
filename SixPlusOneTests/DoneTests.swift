@@ -5,43 +5,76 @@ import Testing
 import UIKit
 @testable import SixPlusOne
 
-fileprivate struct Game: Identifiable { let id = 1 }
-
 /// Hands the test the "leave" the game screen is given.
 @MainActor fileprivate final class Exit { var leave: (() -> Void)? }
 
 /// Stands in for the home screen: it owns the game being played, as `HomeView` does.
 fileprivate struct Probe: View {
     let exit: Exit
-    @State private var game: Game? = Game()
+    let library: Library
+    let model: AppModel
+    let request: LaunchRequest
+    @State private var game: LaunchRequest?
 
     var body: some View {
-        Color.clear.background(GamePresenter(item: game) { _ in
-            Color.clear.onAppear { exit.leave = { game = nil } }
-        })
+        Color.clear
+            .fullScreenCover(item: $game) { request in
+                Catalogue.built[0].makeScreen(request, library) { game = nil }
+            }
+            .onAppear { game = request; exit.leave = { game = nil } }
+            .environment(model)
     }
 }
 
 @MainActor
-struct DoneTests {
-    /// Waits for the main run loop until something is true, for up to two seconds.
+@Suite(.serialized) struct GameCoverTests {
+    /// Waits for the main run loop until something is true, for up to five seconds.
     private func wait(until done: () -> Bool) async {
-        for _ in 0 ..< 200 where !done() { try? await Task.sleep(for: .milliseconds(10)) }
+        for _ in 0 ..< 500 where !done() { try? await Task.sleep(for: .milliseconds(10)) }
     }
 
-    @Test func doneAtTheEndOfAGameReturnsToTheHomeScreen() async {
-        let exit = Exit()
-        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
-        guard let scene else { Issue.record("The test app has no window scene"); return }
+    /// A game on screen over a stand-in for the home screen.
+    private func open(_ exit: Exit) async throws -> (UIWindow, AppModel) {
+        let store = try TestLibrary()
+        let model = AppModel(makeContainer: { _ in try Store.inMemory() })
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
-        window.rootViewController = UIHostingController(rootView: Probe(exit: exit))
+        let request = LaunchRequest(opponents: .solo(.easy), isTable: false)
+        window.rootViewController = UIHostingController(rootView: Probe(
+            exit: exit, library: store.library, model: model, request: request))
         window.makeKeyAndVisible()
-        await wait { window.rootViewController?.presentedViewController != nil && exit.leave != nil }
-        #expect(window.rootViewController?.presentedViewController != nil, "the game is on screen")
+        await wait { window.rootViewController?.presentedViewController?.isBeingPresented == false && exit.leave != nil }
+        return (window, model)
+    }
 
+    @Test func leavingReturnsToTheHomeScreen() async throws {
+        let exit = Exit()
+        let (window, _) = try await open(exit)
+        #expect(window.rootViewController?.presentedViewController != nil, "the game is on screen")
         exit.leave?()
         await wait { window.rootViewController?.presentedViewController == nil }
-        #expect(window.rootViewController?.presentedViewController == nil, "Done closed the game")
+        #expect(window.rootViewController?.presentedViewController == nil, "leaving closed the game")
+    }
+
+    /// SwiftUI has to pass the request up from inside the cover for Apple to see it.
+    @Test func aGameAsksForTheScreenToStayAsItIsUnlessTheDuoIsClosed() async throws {
+        guard #available(iOS 26.0, *) else { return }
+        func isLocked(_ window: UIWindow) -> Bool {
+            var controller = window.rootViewController
+            while let shown = controller?.presentedViewController { controller = shown }
+            while let child = controller?.childForInterfaceOrientationLock { controller = child }
+            return controller?.prefersInterfaceOrientationLocked ?? false
+        }
+        let exit = Exit()
+        let (window, model) = try await open(exit)
+        await wait { isLocked(window) }
+        #expect(isLocked(window))
+        model.isDuoClosed = true
+        await wait { !isLocked(window) }
+        #expect(!isLocked(window))
+        #expect(window.rootViewController?.presentedViewController != nil, "the game is still there")
+        exit.leave?()
+        await wait { window.rootViewController?.presentedViewController == nil }
     }
 }
 

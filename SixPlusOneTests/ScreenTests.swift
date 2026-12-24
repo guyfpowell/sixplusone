@@ -4,58 +4,32 @@ import Testing
 @testable import SixPlusOne
 
 struct LayoutTests {
+    private func layout(_ width: CGFloat, _ height: CGFloat, isLarge: Bool = false,
+                        longSides: Bool = false, isTable: Bool = true) -> GameLayout {
+        GameLayout(space: CGSize(width: width, height: height), isLarge: isLarge,
+                   playersSitAtLongSides: longSides, isTable: isTable)
+    }
+
     @Test func theBoardRunsAlongTheLongestSide() {
-        let phone = GameLayout(screen: CGSize(width: 390, height: 844), playersSitAtLongSides: false, isTable: true)
-        #expect(phone.isVertical && !phone.playersAtSides)
-        #expect(phone.boardSize(in: CGSize(width: 342, height: 600), ratio: 1.5) == CGSize(width: 342, height: 513))
-        #expect(phone.boardSize(in: CGSize(width: 342, height: 300), ratio: 1.5) == CGSize(width: 200, height: 300))
-
-        let wide = GameLayout(screen: CGSize(width: 1180, height: 820), playersSitAtLongSides: true, isTable: true)
-        #expect(!wide.isVertical && !wide.playersAtSides)
-        #expect(wide.boardSize(in: CGSize(width: 900, height: 500), ratio: 3) == CGSize(width: 900, height: 300))
-        #expect(wide.boardSize(in: CGSize(width: -1, height: 500), ratio: 3) == .zero)
+        #expect(layout(390, 763).isVertical)
+        #expect(!layout(1180, 776, isLarge: true, longSides: true).isVertical)
     }
 
-    @Test(arguments: [(true, true), (false, false)])
-    func playersSitAtTheSidesOnlyAtTheTable(isTable: Bool, atSides: Bool) {
-        let layout = GameLayout(screen: CGSize(width: 390, height: 844), playersSitAtLongSides: true, isTable: isTable)
-        #expect(layout.playersAtSides == atSides)
+    @Test func playersSitAtTheSidesOnlyAtTheTableOnAnUprightScreen() {
+        #expect(layout(390, 763, longSides: true).playersAtSides)
+        #expect(!layout(390, 763, longSides: true, isTable: false).playersAtSides)
+        #expect(!layout(1180, 776, longSides: true).playersAtSides)
+        #expect(!layout(390, 763).playersAtSides)
     }
 
-    @Test func namesStepDownOnTheSmallestScreen() {
-        func layout(_ width: CGFloat, _ height: CGFloat) -> GameLayout {
-            GameLayout(screen: CGSize(width: width, height: height), playersSitAtLongSides: false, isTable: false)
-        }
-        let se = layout(375, 667)
-        let phone = layout(390, 844)
-        let pad = layout(820, 1180)
-        #expect((se.size, phone.size, pad.size) == (.compact, .regular, .large))
-        #expect(se.nameSize < phone.nameSize && phone.nameSize < pad.nameSize)
-        #expect(se.textSize < phone.textSize)
-        #expect(WindowSetup.minimumSize == CGSize(width: 375, height: 667))
-    }
-
-    @Test func theOpenDuoUsesPhoneSizesWithWiderMargins() {
-        func layout(_ width: CGFloat, _ height: CGFloat) -> GameLayout {
-            GameLayout(screen: CGSize(width: width, height: height), playersSitAtLongSides: false, isTable: true)
-        }
-        let inner = layout(951, 669)
-        let phone = layout(390, 844)
-        #expect(inner.size == .unfolded)
-        #expect(layout(466, 678).size == .compact)
-        #expect(inner.nameSize == phone.nameSize)
-        #expect(inner.margin == 48)
-    }
-
-    @Test func panelsSitWhereTheScreensPutThem() {
-        let phone = GameLayout(screen: CGSize(width: 390, height: 844), playersSitAtLongSides: false, isTable: true)
-        // Screen 42, on a phone with 47 and 34 points of safe area.
-        #expect(phone.edgeBaseline(.bottom, inset: 34) == 29)
-        #expect(phone.edgeBaseline(.turned, inset: 47) == 7)
-        #expect(phone.edgeBaseline(.top, inset: 47) == 29)
-        // A deeper safe area never pushes text into it.
-        #expect(phone.edgeBaseline(.turned, inset: 62) == 4)
-        #expect(phone.panelHeight(.bottom, inset: 34) == 90, "\(phone.panelHeight(.bottom, inset: 34)) \(phone.size)")
+    @Test func sizesFollowTheSizeClassAndNotThePoints() {
+        let phone = layout(402, 780)
+        let se = layout(375, 647)
+        let pad = layout(820, 1136, isLarge: true)
+        let duo = layout(669, 900, isLarge: true)
+        #expect(se.nameSize == phone.nameSize && se.margin == phone.margin)
+        #expect(duo.nameSize == pad.nameSize && duo.margin == pad.margin)
+        #expect(pad.nameSize > phone.nameSize && pad.textSize > phone.textSize)
     }
 }
 
@@ -115,23 +89,22 @@ struct AssetTests {
     }
 }
 
-struct RotationTests {
-    @Test(arguments: [
-        (UIUserInterfaceIdiom.phone, UIUserInterfaceSizeClass.compact, false), // every other iPhone, and the closed Duo
-        (.phone, .regular, true), // the open Duo's inside screen
-        (.pad, .compact, true),
-        (.pad, .regular, true),
-    ])
-    func onlyTheOpenDuoTurnsAmongPhones(idiom: UIUserInterfaceIdiom, sizeClass: UIUserInterfaceSizeClass, turns: Bool) {
-        #expect(Rotation.isAllowed(idiom: idiom, horizontalSizeClass: sizeClass) == turns)
+struct WindowTests {
+    @Test func iPhoneIsPortraitOnlyAndIPadTurnsFreely() throws {
+        // The file itself: once running, the app only sees the keys for the device it is on.
+        let file = Bundle.main.bundleURL.appending(path: "Info.plist")
+        let info = try #require(NSDictionary(contentsOf: file) as? [String: Any])
+        let phone = info["UISupportedInterfaceOrientations~iphone"] ?? info["UISupportedInterfaceOrientations"]
+        #expect(phone as? [String] == ["UIInterfaceOrientationPortrait"])
+        #expect((info["UISupportedInterfaceOrientations~ipad"] as? [String])?.count == 4)
     }
 
     /// Asks the running app, so this checks that the scene delegate is wired up.
-    @Test func theAppAnswersForTheScreenItIsOn() throws {
-        guard #available(iOS 27.0, *) else { return }
+    @Test func theSmallestWindowIsAnIPhoneSE() throws {
+        #expect(SceneDelegate.minimumSize == CGSize(width: 375, height: 667))
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let delegate = try #require(scene.delegate as? UIWindowSceneDelegate)
-        let expected: UIInterfaceOrientationMask = Rotation.isAllowed(in: scene) ? .all : .portrait
-        #expect(delegate.supportedInterfaceOrientations?(for: scene) == expected)
+        if let restrictions = scene.sizeRestrictions {
+            #expect(restrictions.minimumSize == SceneDelegate.minimumSize)
+        }
     }
 }

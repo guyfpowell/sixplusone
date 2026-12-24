@@ -1,6 +1,5 @@
 import SixPlusOneEngine
 import SwiftUI
-import UIKit
 
 /// The screen every edition is played on. The edition supplies only its board and words.
 struct GameScreen<Edition: GameEdition>: View {
@@ -9,57 +8,43 @@ struct GameScreen<Edition: GameEdition>: View {
     let leave: () -> Void
 
     @Environment(AppModel.self) private var model: AppModel?
+    @Environment(\.horizontalSizeClass) private var horizontal
+    @Environment(\.verticalSizeClass) private var vertical
 
     @State private var overlay: Overlay?
+    /// Waits for the sheet to close before the next thing happens.
+    @State private var next: NextStep?
+    @State private var asksToResign = false
     @State private var showsPurchase = false
+    @State private var isBought = false
+    /// The free-game sheet is asking whether to keep the One.
+    @State private var isConfirming = false
     /// Bumped when the One is kept, which the store changes without telling SwiftUI.
     @State private var ownershipChanges = 0
 
     var body: some View {
-        GeometryReader { outer in
-            // The whole window, so that safe areas do not change the choice of layout.
-            let insets = outer.safeAreaInsets
-            let screen = CGSize(width: outer.size.width + insets.leading + insets.trailing,
-                                height: outer.size.height + insets.top + insets.bottom)
-            let layout = GameLayout(screen: screen,
-                                    playersSitAtLongSides: edition.playersSitAtLongSides,
-                                    isTable: session.isTable)
-            ZStack {
-                Theme.ground.ignoresSafeArea()
-                if layout.playersAtSides {
-                    HStack(spacing: 0) {
-                        sidePanel(.far, layout: layout)
-                        board(layout)
-                        sidePanel(.near, layout: layout)
-                    }
-                    .padding(.horizontal, 8)
-                } else {
-                    VStack(spacing: 0) {
-                        stackedPanel(.far, layout: layout, inset: insets.top)
-                        board(layout)
-                        stackedPanel(.near, layout: layout, inset: insets.bottom)
-                    }
+        ZStack {
+            Theme.ground.ignoresSafeArea()
+            game.accessibilityHidden(isClosed)
+            if isClosed {
+                OpenToKeepPlaying(edition: edition.info, names: matchNames, note: moveNote) {
+                    session.save()
+                    leave()
                 }
-                overlayView(layout, insets: insets)
             }
         }
-        .accessibilityHidden(isDuoClosed)
-        .overlay {
-            // The game is not touched: this lies over it until the Duo is opened.
-            if isDuoClosed {
-                OpenToKeepPlaying(edition: edition.info, names: matchNames, note: moveNote,
-                                  done: { session.save(); leave() })
-            }
+        .background { OrientationLock(isLocked: !isClosed) }
+        .sheet(item: shownOverlay, onDismiss: sheetClosed) { overlayContent($0) }
+        .alert("Resign?", isPresented: whileOpen($asksToResign)) {
+            Button("Cancel", role: .cancel) { asksToResign = false; session.resume() }
+            Button("Resign", role: .destructive) { asksToResign = false; session.resign() }
+        } message: {
+            Text("\(session.opponents.name(session.resigningSeat.other)) wins this game, and it counts in your record.")
         }
-        .fullScreenCover(isPresented: $showsPurchase) {
-            if let model {
-                // Done closes only the purchase page. A purchase that goes through leaves the game too.
-                PurchasePage(access: access, done: { showsPurchase = false },
-                             completed: { showsPurchase = false; exits.bought() })
-                    .environment(model)
-            }
+        .fullScreenCover(isPresented: whileOpen($showsPurchase), onDismiss: purchaseClosed) {
+            PurchasePage(access: access, done: { showsPurchase = false },
+                         completed: { isBought = true; showsPurchase = false })
         }
-        .animation(.easeOut(duration: 0.2), value: overlay)
         .onAppear { session.begin() }
         .onDisappear { session.stopThinking() }
         .task(id: session.end) {
@@ -70,9 +55,48 @@ struct GameScreen<Edition: GameEdition>: View {
         }
     }
 
+    private var game: some View {
+        GeometryReader { proxy in
+            let layout = GameLayout(space: proxy.size, isLarge: horizontal == .regular && vertical == .regular,
+                                    playersSitAtLongSides: edition.playersSitAtLongSides,
+                                    isTable: session.isTable)
+            if layout.playersAtSides {
+                HStack(spacing: 0) {
+                    sidePanel(.far, layout: layout)
+                    board(layout)
+                    sidePanel(.near, layout: layout)
+                }
+                .padding(8)
+            } else {
+                VStack(spacing: 0) {
+                    // In pass mode there is one player area, at the bottom.
+                    if session.isTable || session.opponents.isSolo { stackedPanel(.far, layout: layout) }
+                    board(layout).padding(.horizontal, layout.boardMargin).padding(.vertical, 12)
+                    stackedPanel(isPass ? shownSeat : .near, layout: layout)
+                }
+                .padding(.vertical, 8)
+            }
+        }
+    }
+
+    /// Two people sharing the device and handing it over.
+    private var isPass: Bool { !session.isTable && !session.opponents.isSolo }
+
+    /// Who the one player area is about in pass mode: whoever's turn it is, or who won.
+    private var shownSeat: Seat { session.end?.winner ?? session.seatToMove }
+
     // MARK: - The iPhone Duo, closed
 
-    private var isDuoClosed: Bool { model?.isDuoClosed ?? false }
+    private var isClosed: Bool { model?.isDuoClosed ?? false }
+
+    /// Out of the way while the iPhone Duo is closed, and back as it was when it is opened.
+    private func whileOpen(_ isShown: Binding<Bool>) -> Binding<Bool> {
+        Binding { isShown.wrappedValue && !isClosed } set: { if !isClosed { isShown.wrappedValue = $0 } }
+    }
+
+    private var shownOverlay: Binding<Overlay?> {
+        Binding { isClosed ? nil : overlay } set: { if !isClosed { overlay = $0 } }
+    }
 
     private var matchNames: String {
         session.opponents.isSolo
@@ -89,22 +113,15 @@ struct GameScreen<Edition: GameEdition>: View {
     // MARK: - Board
 
     private func board(_ layout: GameLayout) -> some View {
-        GeometryReader { proxy in
-            let space = CGSize(width: proxy.size.width - (layout.playersAtSides ? 16 : layout.boardMargin * 2),
-                               height: proxy.size.height - 24)
-            let size = layout.boardSize(in: space, ratio: edition.boardRatio)
-            edition.board(BoardContext(
-                state: session.state,
-                lastMove: session.lastMove,
-                isInteractive: session.isInteractive,
-                isVertical: layout.isVertical,
-                isTable: session.isTable,
-                blackSeat: session.blackSeat,
-                initial: initials(),
-                play: session.play))
-                .frame(width: size.width, height: size.height)
-                .position(x: proxy.size.width / 2, y: proxy.size.height / 2)
-        }
+        edition.board(BoardContext(
+            state: session.state,
+            lastMove: session.lastMove,
+            isInteractive: session.isInteractive,
+            isVertical: layout.isVertical,
+            isTable: session.isTable,
+            blackSeat: session.blackSeat,
+            initial: initials(),
+            play: session.play))
     }
 
     private func initials() -> (Side) -> String {
@@ -120,21 +137,22 @@ struct GameScreen<Edition: GameEdition>: View {
         let solo = session.opponents.isSolo
         let computer = solo && seat == .far
         let side = session.side(of: seat)
+        let playing = session.end == nil
 
         var status = edition.status(for: side, in: session.state,
                                     opponent: session.opponents.name(seat.other))
         var detail = edition.detail(for: side, in: session.state)
         if computer, case .solo(let level) = session.opponents {
             // Once it has won, say so.
-            status = session.isThinking ? "Thinking" : session.end == nil ? nil : status
+            status = session.isThinking ? "Thinking" : playing ? nil : status
             detail = [level.title, detail].compactMap { $0 }.joined(separator: " · ")
         }
+        // What the last move did is told to whoever made it. In pass mode they have handed over.
+        if isPass && playing { status = status ?? "Your move." }
 
-        // In table mode each control sits with its player; otherwise both are at the bottom.
-        let playing = session.end == nil
-        let undoSeat: Seat? = [Seat.near, .far].first(where: session.canUndo)
-        let showsUndo = session.isTable ? undoSeat == seat : seat == .near && undoSeat != nil
-        let showsMenu = playing && (session.isTable ? session.seatToMove == seat : seat == .near)
+        // Player 1's end always, or whoever is holding the device in pass mode.
+        let hasControls = seat == .near || isPass
+        let canUndo = [Seat.near, .far].contains(where: session.canUndo)
 
         // A move in words, such as taking the first stone, is the person's own to make.
         var offer: PlayerPanel.Offer?
@@ -149,57 +167,56 @@ struct GameScreen<Edition: GameEdition>: View {
             status: status,
             mark: TurnMark.of(seat, toMove: session.seatToMove, end: session.end),
             offer: offer,
-            undo: showsUndo ? { session.undo() } : nil,
-            menu: showsMenu ? { open(.menu) } : nil,
+            undo: hasControls && canUndo ? { session.undo() } : nil,
+            menu: hasControls && playing ? { openMenu() } : nil,
             layout: layout)
     }
 
-    private func stackedPanel(_ seat: Seat, layout: GameLayout, inset: CGFloat) -> some View {
-        var panel = panel(seat, layout: layout)
-        // The far player faces their own name in table mode; in pass mode nothing is upside down.
-        let turned = seat == .far && session.isTable
-        panel.place = seat == .near ? .bottom : turned ? .turned : .top
-        panel.edgeInset = inset
-        return panel
+    private func stackedPanel(_ seat: Seat, layout: GameLayout) -> some View {
+        // The far player faces their own name in table mode; otherwise nothing is upside down.
+        panel(seat, layout: layout)
             .padding(.horizontal, layout.margin)
-            .rotationEffect(.degrees(turned ? 180 : 0))
+            .rotationEffect(.degrees(seat == .far && session.isTable ? 180 : 0))
     }
 
     private func sidePanel(_ seat: Seat, layout: GameLayout) -> some View {
         var panel = panel(seat, layout: layout)
         panel.isInline = true
-        return Turned(degrees: angle(facing: seat, layout: layout)) { panel }
+        return Turned(degrees: seat == .near ? -90 : 90) { panel }
             .frame(width: layout.sidePanelWidth)
     }
 
-    private func angle(facing seat: Seat, layout: GameLayout) -> Double {
-        if layout.playersAtSides { return seat == .near ? -90 : 90 }
-        return seat == .far && session.isTable ? 180 : 0
-    }
+    // MARK: - Sheets
 
-    // MARK: - Overlays
-
-    private func open(_ next: Overlay) {
+    private func openMenu() {
         session.pause()
-        overlay = next
+        overlay = .menu
     }
 
-    private func close() {
+    /// Closes the sheet, then does the next thing.
+    private func close(then step: NextStep? = nil) {
+        next = step
         overlay = nil
-        session.resume()
     }
 
-    @ViewBuilder private func overlayView(_ layout: GameLayout, insets: EdgeInsets) -> some View {
-        if let overlay {
-            Theme.dimming.ignoresSafeArea()
-                .onTapGesture { if overlay != .result { close() } }
-            // The result is too tall to turn sideways, so it is always upright.
-            let degrees = overlay == .result ? 0 : angle(facing: session.resigningSeat, layout: layout)
-            Turned(degrees: degrees) { overlayContent(overlay) }
-                .environment(\.sheetEdgeInset, degrees == 0 ? insets.bottom : degrees == 180 ? insets.top : 0)
-                .ignoresSafeArea()
-                .transition(.opacity)
+    private func sheetClosed() {
+        // Closing the iPhone Duo only puts the sheet out of the way.
+        guard overlay == nil else { return }
+        let step = next
+        next = nil
+        switch step {
+        case .rules: overlay = .rules
+        case .resign: asksToResign = true
+        case .purchase: showsPurchase = true
+        case .leave: leave()
+        case nil: session.resume()
         }
+    }
+
+    private func purchaseClosed() {
+        guard !showsPurchase else { return }
+        // Bought: home. Otherwise back to the sheet it was opened from.
+        if isBought { exits.bought() } else { overlay = .result }
     }
 
     @ViewBuilder private func overlayContent(_ shown: Overlay) -> some View {
@@ -207,31 +224,33 @@ struct GameScreen<Edition: GameEdition>: View {
         case .menu:
             MenuSheet(
                 title: "\(edition.info.title). \(session.matchTitle)",
-                resume: close,
-                rules: { overlay = .rules },
-                save: { session.save(); leave() },
-                resign: { overlay = .resign },
+                resume: { close() },
+                rules: { close(then: .rules) },
+                save: { session.save(); close(then: .leave) },
+                resign: { close(then: .resign) },
                 savesGame: !session.isFreeTry)
+                .shortSheet(height: 316)
         case .rules:
-            RulesSheet(edition: edition.info, done: close)
-        case .resign:
-            ResignDialog(
-                winner: session.opponents.name(session.resigningSeat.other),
-                cancel: close,
-                resign: { overlay = nil; session.resign() })
+            RulesPage(edition: edition.info, color: Theme.sheet) { close() }
+                .presentationDetents([.large])
+                .sheetStyle()
         case .result:
             if let result = session.result(info: edition.info,
                                            drawReason: edition.drawReason(in: session.state)) {
-                if isFreeEnd {
-                    FreeGameEndSheet(edition: edition.info, access: access,
-                                     price: model?.purchases.priceText, title: result.title,
-                                     keep: exits.keep, buy: { showsPurchase = true }, done: leave)
-                } else {
-                ResultSheet(
-                    result: result,
-                    rematch: { overlay = nil; session.rematch() },
-                    done: leave)
+                Group {
+                    if isFreeEnd {
+                        FreeGameEndSheet(edition: edition.info, access: access,
+                                         price: model?.purchases.priceText, title: result.title,
+                                         keep: exits.keep, buy: { close(then: .purchase) },
+                                         done: { close(then: .leave) }, confirming: $isConfirming)
+                    } else {
+                        ResultSheet(result: result,
+                                    rematch: { close(); session.rematch() },
+                                    done: { close(then: .leave) })
+                    }
                 }
+                .shortSheet(height: 480)
+                .interactiveDismissDisabled()
             }
         }
     }
@@ -239,7 +258,8 @@ struct GameScreen<Edition: GameEdition>: View {
     // MARK: - Free games
 
     private var exits: FreeGameExits {
-        FreeGameExits(keepAsOne: { session.keepAsOne(); ownershipChanges += 1 }, leave: leave)
+        FreeGameExits(keepAsOne: { session.keepAsOne(); ownershipChanges += 1 },
+                      leave: { if overlay == nil { leave() } else { close(then: .leave) } })
     }
 
     private var access: Access {
@@ -249,6 +269,7 @@ struct GameScreen<Edition: GameEdition>: View {
 
     /// A free game has just finished: the Rematch of the usual result is not on offer.
     private var isFreeEnd: Bool {
-        session.isFreeTry && !access.isOwned(edition.info.number)
+        // Once it is kept the sheet stays as it is while it closes.
+        session.isFreeTry && (next == .leave || !access.isOwned(edition.info.number))
     }
 }

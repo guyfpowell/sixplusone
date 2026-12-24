@@ -115,17 +115,6 @@ struct DoneButtonTests {
         #expect(PlayerPick.pair(nil, sam) == nil)
         #expect(PlayerPick.pair(nil, nil) == nil)
     }
-
-    @Test func aPageThatAsksForThePurchaseOpensItOnceAfterClosing() {
-        var handoff = Handoff()
-        let beforeAsking = handoff.take()
-        handoff.ask()
-        let afterClosing = handoff.take()
-        let again = handoff.take()
-        #expect(!beforeAsking, "nothing was asked for")
-        #expect(afterClosing, "the page has closed, so the purchase opens")
-        #expect(!again, "and only once")
-    }
 }
 
 /// Whose turn it is, shown by the name and a counter.
